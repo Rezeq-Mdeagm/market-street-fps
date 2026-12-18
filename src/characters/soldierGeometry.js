@@ -8,6 +8,7 @@ import { makeRng } from '../core/rng.js';
 // bone-local space, baked into rest pose. Two LODs, cached per variant (variants share geometry across instances).
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+const _ZERO = new THREE.Vector3();
 const _n3 = new THREE.Matrix3(), _c = new THREE.Color(), _dust = new THREE.Color(0x6e604c);
 
 class SkinBuilder {
@@ -27,9 +28,10 @@ class SkinBuilder {
     if (!geo.attributes.normal) geo.computeVertexNormals();
     const pos = geo.attributes.position, nor = geo.attributes.normal;
     const base = this.pos.length / 3;
-    const rest = REST[o.bone];
+    const rest = o.rest ? _ZERO : REST[o.bone];
     _c.set(o.col ?? 0xffffff);
-    const camo = o.camo ?? 0, rough = o.rough ?? 0.85, fab = o.fab ?? 0;
+    let camo = o.camo ?? 0, rough = o.rough ?? 0.85, fab = o.fab ?? 0;
+    const baseCamo = camo, baseRough = rough, baseFab = fab;
     const blends = o.blend ?? [];
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
@@ -38,6 +40,11 @@ class SkinBuilder {
       this.pos.push(x + rest.x, wy, z + rest.z);
       this.nor.push(nx, ny, nz);
       // baked shading: soft downward-facing occlusion + dust/grime toward the boots
+      if (o.colFn) {
+        const cf = o.colFn(x, y, z);
+        if (cf) { _c.set(cf.col); camo = cf.camo ?? 0; rough = cf.rough ?? baseRough; fab = cf.fab ?? baseFab; }
+        else { _c.set(o.col ?? 0xffffff); camo = baseCamo; rough = baseRough; fab = baseFab; }
+      }
       let ao = 0.8 + 0.2 * (ny * 0.5 + 0.5);
       if (o.ao != null) ao *= o.ao;
       let r = _c.r * ao, g = _c.g * ao, b = _c.b * ao;
@@ -45,6 +52,13 @@ class SkinBuilder {
       r += (_dust.r - r) * dust; g += (_dust.g - g) * dust; b += (_dust.b - b) * dust;
       this.col.push(r, g, b);
       // skin weights (rigid + blended joints)
+      if (o.wfn) {
+        const ws = o.wfn(x, y, z);
+        for (let k = 0; k < 4; k++) { this.si.push(ws[k] ? ws[k][0] : 0); }
+        for (let k = 0; k < 4; k++) { this.sw.push(ws[k] ? ws[k][1] : 0); }
+        this.mat.push(camo, rough, fab);
+        continue;
+      }
       let w2 = 0, b2 = 0;
       for (const bl of blends) {
         const s = x * bl.axis[0] + y * bl.axis[1] + z * bl.axis[2] - bl.at;
@@ -96,27 +110,76 @@ function band(R, h, arc, seg) {
   return g;
 }
 
+/**
+ * Continuous tube along Y in rest space: rings [y, rx, rz, cz, cx?]; ends closed with poles. No seam duplicates
+ * (no UVs needed), so normals are smooth all the way round.
+ */
+function sweep(rings, radial, cx0 = 0) {
+  const pos = [], idx = [];
+  const n = rings.length;
+  pos.push(cx0 + (rings[0][4] ?? 0), rings[0][0] - 0.004, rings[0][3] ?? 0);
+  for (const [y, rx, rz, cz = 0, cx = 0] of rings) {
+    for (let j = 0; j < radial; j++) {
+      const a = (j / radial) * Math.PI * 2;
+      pos.push(cx0 + cx + Math.cos(a) * rx, y, cz + Math.sin(a) * rz);
+    }
+  }
+  const last = rings[n - 1];
+  pos.push(cx0 + (last[4] ?? 0), last[0] + Math.sign(last[0] - rings[0][0]) * 0.004, last[3] ?? 0);
+  const ring = (i, j) => 1 + i * radial + ((j + radial) % radial);
+  const down = rings[n - 1][0] < rings[0][0];
+  for (let j = 0; j < radial; j++) down ? idx.push(0, ring(0, j + 1), ring(0, j)) : idx.push(0, ring(0, j), ring(0, j + 1));
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < radial; j++) {
+    const a = ring(i, j), b = ring(i, j + 1), c = ring(i + 1, j), d = ring(i + 1, j + 1);
+    if (down) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d);
+  }
+  const top = pos.length / 3 - 1;
+  for (let j = 0; j < radial; j++) down ? idx.push(top, ring(n - 1, j), ring(n - 1, j + 1)) : idx.push(top, ring(n - 1, j + 1), ring(n - 1, j));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+const smoothstep = (a, b, x) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** Smooth partition-of-unity weights along a vertical bone chain. bones top->bottom, joints [{y, w}] between them. */
+function chainWeights(bones, joints) {
+  return (x, y) => {
+    const S = joints.map((j) => smoothstep(j.y + j.w, j.y - j.w, y)); // fraction "below" each joint
+    const out = [];
+    for (let i = 0; i < bones.length; i++) {
+      const above = i === 0 ? 1 : S[i - 1], below = i === bones.length - 1 ? 0 : S[i];
+      const w = Math.max(0, above - below);
+      if (w > 1e-3) out.push([bones[i], w]);
+    }
+    out.sort((a, b) => b[1] - a[1]);
+    const o = out.slice(0, 4); const t = o.reduce((a, b) => a + b[1], 0) || 1;
+    for (const e of o) e[1] /= t;
+    return o;
+  };
+}
+
 const cache = new Map();
 
 /** Returns { lod0, lod1 } skinned geometries for a variant (cached). */
-export function soldierGeometry(variant) {
-  const key = variant;
+export function soldierGeometry(variant, ultra = false) {
+  const key = variant + (ultra ? ':u' : '');
   if (cache.has(key)) return cache.get(key);
-  const out = { lod0: buildSoldier(variant, 0), lod1: buildSoldier(variant, 1) };
+  const out = { lod0: buildSoldier(variant, 0, ultra), lod1: buildSoldier(variant, 1, false) };
   cache.set(key, out);
   return out;
 }
 
 const SKIN_TONES = [0xc8a084, 0xb28466, 0x9a6b4f, 0x7a5038, 0xd7b195, 0x8e6248];
 
-function buildSoldier(variant, lod) {
+function buildSoldier(variant, lod, ultra = false) {
   const sc = SCHEMES[variant % SCHEMES.length];
   const set = Math.floor(variant / SCHEMES.length) % 2;
   const rng = makeRng(9001 + variant * 7919);
   const skin = SKIN_TONES[(variant * 5 + 1) % SKIN_TONES.length];
   const S = new SkinBuilder(lod);
   const L = lod === 0;
-  const seg = L ? 18 : 10, segS = L ? 12 : 7, rs = L ? 3 : 2;
+  const seg = ultra ? 26 : L ? 18 : 10, segS = ultra ? 16 : L ? 12 : 7, rs = ultra ? 4 : L ? 3 : 2;
   const camoF = (o) => ({ col: 0xffffff, camo: 1, rough: 0.9, fab: 1, ...o });
   const gearF = (o) => ({ col: sc.gear, rough: 0.82, fab: 0.65, ...o });
   const gear2F = (o) => ({ col: sc.gear2, rough: 0.8, fab: 0.6, ...o });
@@ -130,13 +193,22 @@ function buildSoldier(variant, lod) {
 
   // ====================================================================== PELVIS (origin at hip-centre height)
   const P = B.pelvis;
-  S.add(lathe([[0, -0.17], [0.07, -0.165], [0.125, -0.135], [0.152, -0.075], [0.158, -0.01], [0.153, 0.04], [0.148, 0.085], [0, 0.09]], seg),
-    camoF({ bone: P, s: [1, 1, 0.74], blend: [{ bone: B.spine, axis: [0, 1, 0], at: 0.07, w: 0.03 }] }));
+  const rolled = set === 1;           // rolled sleeves variant
+  const neckCol = hasBalaclava ? sc.balaclava : skin;
+  // continuous torso skin: crotch -> hips -> waist -> chest -> shoulders/trapezius -> neck, smoothly weighted
+  S.add(sweep([
+    [0.80, 0.03, 0.03, 0.01], [0.83, 0.10, 0.08, 0.01], [0.87, 0.15, 0.105, 0.012], [0.93, 0.168, 0.118, 0.014],
+    [1.00, 0.163, 0.113, 0.004], [1.07, 0.15, 0.104, -0.004], [1.15, 0.155, 0.106, -0.008], [1.25, 0.168, 0.112, -0.01],
+    [1.34, 0.18, 0.118, -0.012], [1.42, 0.19, 0.114, -0.008], [1.47, 0.186, 0.1, 0.0], [1.505, 0.14, 0.086, 0.008],
+    [1.535, 0.08, 0.07, 0.01], [1.56, 0.058, 0.06, 0.008], [1.6, 0.053, 0.056, 0.002], [1.645, 0.035, 0.035, 0.0],
+  ], seg + 4), camoF({ bone: P, rest: true,
+    wfn: chainWeights([P, B.spine, B.chest, B.neck, B.head], [{ y: 1.05, w: 0.05 }, { y: 1.25, w: 0.07 }, { y: 1.53, w: 0.03 }, { y: 1.6, w: 0.025 }]),
+    colFn: (x, y) => (y > 1.535 ? { col: neckCol, camo: 0, rough: hasBalaclava ? 0.95 : 0.55, fab: hasBalaclava ? 0.8 : 0 } : null) }));
   for (const sx of [-1, 1]) S.add(ell(0.085, 0.09, 0.07, segS, segS - 2), camoF({ bone: P, p: [sx * 0.068, -0.06, 0.055] }));
   // battle belt + buckle + pouches
   S.add(cyl(0.166, 0.166, 0.058, seg, true), gearF({ bone: P, p: [0, 0.035, 0], s: [1, 1, 0.8] }));
   S.add(cyl(0.165, 0.165, 0.004, seg, false), gearF({ bone: P, p: [0, 0.064, 0], s: [1, 1, 0.8], ao: 0.6, detail: true }));
-  S.add(rbox(0.065, 0.038, 0.016, 0.004, rs), darkF({ bone: P, p: [0, 0.035, -0.135], detail: true }));
+  S.add(rbox(0.065, 0.038, 0.016, 0.004, rs), darkF({ bone: P, p: [0, 0.035, -0.135], col: 0x5a5a58, rough: -0.35, detail: true }));
   S.add(rbox(0.075, 0.11, 0.05, 0.012, rs), gearF({ bone: P, p: [0.158, 0.0, -0.045], r: [0, 0.55, 0] }));
   S.add(rbox(0.08, 0.035, 0.054, 0.01, rs), gear2F({ bone: P, p: [0.158, 0.05, -0.045], r: [0, 0.55, 0], detail: true }));
   S.add(rbox(0.1, 0.12, 0.06, 0.02, rs), gearF({ bone: P, p: [-0.16, -0.02, 0.045], r: [0, -0.7, 0] }));  // dump pouch
@@ -147,13 +219,8 @@ function buildSoldier(variant, lod) {
 
   // ====================================================================== SPINE (abdomen)
   const SP = B.spine;
-  S.add(lathe([[0, -0.03], [0.142, -0.03], [0.146, 0.05], [0.152, 0.13], [0.162, 0.215], [0, 0.215]], seg),
-    camoF({ bone: SP, s: [1, 1, 0.7], blend: [{ bone: B.chest, axis: [0, 1, 0], at: 0.2, w: 0.04 }, { bone: P, axis: [0, -1, 0], at: 0.0, w: 0.03 }] }));
-
   // ====================================================================== CHEST + plate carrier
   const C = B.chest;
-  S.add(lathe([[0, -0.03], [0.162, -0.03], [0.175, 0.06], [0.185, 0.14], [0.18, 0.2], [0.15, 0.245], [0.085, 0.272], [0, 0.278]], seg),
-    camoF({ bone: C, s: [1, 1, 0.66] }));
   for (const sx of [-1, 1]) S.add(ell(0.085, 0.045, 0.065, segS, segS - 2), camoF({ bone: C, p: [sx * 0.085, 0.24, 0.012], r: [0, 0, sx * -0.42] }));
   for (const sx of [-1, 1]) S.add(ell(0.08, 0.072, 0.076, segS, segS - 2), camoF({ bone: C, p: [sx * 0.176, 0.19, 0.0],
     blend: [{ bone: sx < 0 ? B.uarmL : B.uarmR, axis: [sx, -1, 0], at: 0.16, w: 0.06 }] }));
@@ -199,9 +266,6 @@ function buildSoldier(variant, lod) {
 
   // ====================================================================== NECK
   const N = B.neck;
-  S.add(cyl(0.05, 0.056, 0.11, seg), { bone: N, p: [0, 0.025, 0.005], col: hasBalaclava ? sc.balaclava : skin, rough: hasBalaclava ? 0.95 : 0.6, fab: hasBalaclava ? 0.8 : 0,
-    blend: [{ bone: C, axis: [0, -1, 0], at: 0.0, w: 0.03 }, { bone: B.head, axis: [0, 1, 0], at: 0.06, w: 0.03 }] });
-
   // ====================================================================== HEAD
   const H = B.head;
   const faceCol = hasBalaclava ? sc.balaclava : skin;
@@ -238,7 +302,7 @@ function buildSoldier(variant, lod) {
     { ...helmetMat, p: hp, r: hr, s: [0.97, 1, 1.08] });
   // ear cut-outs bulge / side rails
   for (const sx of [-1, 1]) {
-    S.add(rbox(0.016, 0.026, 0.13, 0.006, 1), darkF({ bone: H, p: [sx * 0.131, 0.125, 0.005], r: [0.2, sx * -0.05, 0], col: 0x26272a }));
+    S.add(rbox(0.016, 0.026, 0.13, 0.006, 1), darkF({ bone: H, p: [sx * 0.131, 0.125, 0.005], r: [0.2, sx * -0.05, 0], col: 0x3a3b3e, rough: -0.4 }));
     S.add(rbox(0.02, 0.012, 0.03, 0.004, 1), darkF({ bone: H, p: [sx * 0.133, 0.128, -0.04], r: [0.2, 0, 0], detail: true }));
   }
   // NVG shroud + optional flipped-up NVG
@@ -255,22 +319,33 @@ function buildSoldier(variant, lod) {
   // ====================================================================== ARMS
   for (const sx of [-1, 1]) {
     const UA = sx < 0 ? B.uarmL : B.uarmR, FA = sx < 0 ? B.farmL : B.farmR, HA = sx < 0 ? B.handL : B.handR;
-    S.add(lathe([[0, 0.035], [0.055, 0.03], [0.066, -0.02], [0.066, -0.08], [0.06, -0.15], [0.054, -0.23], [0.051, -0.29], [0, -0.305]], seg),
-      camoF({ bone: UA, s: [1, 1, 1.05], blend: [{ bone: C, axis: [0, 1, 0], at: -0.01, w: 0.05 }, { bone: FA, axis: [0, -1, 0], at: DIM.uarm - 0.005, w: 0.035 }] }));
+    const ax = sx * DIM.shoulderX;
+    S.add(sweep([
+      [1.515, 0.03, 0.03], [1.49, 0.062, 0.064], [1.45, 0.07, 0.072], [1.39, 0.068, 0.07, 0.004], [1.31, 0.062, 0.066, 0.006],
+      [1.23, 0.055, 0.058], [1.165, 0.05, 0.052, -0.004], [1.12, 0.052, 0.054, 0.002], [1.06, 0.049, 0.047], [0.99, 0.042, 0.04],
+      [0.935, 0.037, 0.036], [0.905, 0.02, 0.02],
+    ], seg, ax), camoF({ bone: UA, rest: true,
+      wfn: chainWeights([C, UA, FA, HA], [{ y: 1.45, w: 0.05 }, { y: 1.165, w: 0.045 }, { y: 0.9, w: 0.02 }]),
+      colFn: rolled ? (x, y) => (y < 1.06 ? { col: skin, camo: 0, rough: 0.55, fab: 0 } : null) : null }));
     // shoulder pocket + flag patch
     S.add(ell(0.014, 0.05, 0.04, segS, segS - 2), camoF({ bone: UA, p: [sx * 0.052, -0.09, -0.005] }));
     S.add(rbox(0.006, 0.04, 0.055, 0.003, 1), { bone: UA, p: [sx * 0.064, -0.075, -0.005], col: sc.gear2, rough: 0.85, detail: true });
     // forearm sleeve
-    S.add(lathe([[0, 0.025], [0.046, 0.02], [0.05, -0.03], [0.049, -0.09], [0.044, -0.17], [0.039, -0.24], [0.04, -0.262], [0, -0.27]], seg - 2),
-      camoF({ bone: FA, blend: [{ bone: UA, axis: [0, 1, 0], at: 0.0, w: 0.035 }] }));
-    S.add(torus(0.045, 0.009, 5, seg - 2), camoF({ bone: FA, p: [0, -0.215, 0], r: [Math.PI / 2, 0, 0], ao: 0.9 }));
+    S.add(torus(rolled ? 0.05 : 0.045, rolled ? 0.014 : 0.009, 6, seg - 2), camoF({ bone: FA, p: [0, rolled ? -0.1 : -0.215, 0], r: [Math.PI / 2, 0, 0], ao: 0.9 }));
+    if (rolled) S.add(torus(0.05, 0.011, 6, seg - 2), camoF({ bone: FA, p: [0, -0.08, 0], r: [Math.PI / 2, 0, 0], ao: 0.85, detail: true }));
     if (hasElbowPads) S.add(ell(0.042, 0.045, 0.026, segS, segS - 2), gear2F({ bone: FA, p: [0, -0.005, 0.038] }));
     // glove cuff
     S.add(cyl(0.041, 0.043, 0.05, segS), { bone: FA, p: [0, -0.245, 0], col: sc.glove, rough: 0.75, fab: 0.4 });
     // hand (gloved): palm faces the body centre (−X for right hand); thumb forward
     const hc = { bone: HA, col: sc.glove, rough: 0.72, fab: 0.35 };
     S.add(rbox(0.032, 0.095, 0.085, 0.014, rs), { ...hc, p: [sx * 0.002, -0.05, 0] });
-    S.add(rbox(0.036, 0.06, 0.08, 0.016, rs), { ...hc, p: [-sx * 0.014, -0.112, -0.004], r: [0, 0, sx * 0.5] });   // curled fingers
+    if (L) {
+      for (let f = 0; f < 4; f++) {
+        const fz = -0.03 + f * 0.02, len = [0.03, 0.034, 0.032, 0.026][f];
+        S.add(new THREE.CapsuleGeometry(0.0095, len, 3, 8), { ...hc, p: [-sx * 0.006, -0.108, fz], r: [0, 0, sx * 0.35] });
+        S.add(new THREE.CapsuleGeometry(0.0088, len * 0.8, 3, 8), { ...hc, p: [-sx * 0.03, -0.128, fz], r: [0, 0, sx * 1.45], ao: 0.92 });
+      }
+    } else S.add(rbox(0.036, 0.06, 0.08, 0.016, rs), { ...hc, p: [-sx * 0.014, -0.112, -0.004], r: [0, 0, sx * 0.5] });   // curled fingers
     S.add(rbox(0.024, 0.05, 0.024, 0.01, 1), { ...hc, p: [-sx * 0.01, -0.045, -0.05], r: [-0.5, 0, sx * 0.3] });    // thumb
     S.add(rbox(0.012, 0.03, 0.07, 0.005, 1), { bone: HA, col: 0x1a1a1a, rough: 0.6, p: [sx * 0.018, -0.075, 0], detail: true }); // knuckle guard
   }
@@ -278,14 +353,16 @@ function buildSoldier(variant, lod) {
   // ====================================================================== LEGS
   for (const sx of [-1, 1]) {
     const TH = sx < 0 ? B.thighL : B.thighR, SH = sx < 0 ? B.shinL : B.shinR, FT = sx < 0 ? B.footL : B.footR;
-    S.add(lathe([[0, 0.05], [0.088, 0.04], [0.1, -0.04], [0.099, -0.13], [0.09, -0.25], [0.076, -0.36], [0.066, -0.43], [0, -0.45]], seg + 2),
-      camoF({ bone: TH, s: [0.95, 1, 1.05], blend: [{ bone: P, axis: [0, 1, 0], at: -0.02, w: 0.06 }, { bone: SH, axis: [0, -1, 0], at: DIM.thigh - 0.01, w: 0.04 }] }));
+    S.add(sweep([
+      [1.02, 0.03, 0.03], [0.98, 0.09, 0.094], [0.91, 0.102, 0.106, 0.004], [0.81, 0.1, 0.105, -0.004], [0.71, 0.093, 0.097, -0.006],
+      [0.61, 0.082, 0.085, -0.006], [0.535, 0.071, 0.076, -0.008], [0.47, 0.07, 0.074, 0.0], [0.41, 0.073, 0.078, 0.012],
+      [0.33, 0.066, 0.07, 0.01], [0.24, 0.057, 0.06, 0.004], [0.16, 0.055, 0.058], [0.09, 0.054, 0.056], [0.05, 0.02, 0.02],
+    ], seg + 2, sx * 0.098), camoF({ bone: TH, rest: true,
+      wfn: chainWeights([P, TH, SH, FT], [{ y: 0.93, w: 0.07 }, { y: 0.5, w: 0.055 }, { y: 0.08, w: 0.03 }]) }));
     // cargo pocket with flap
     S.add(ell(0.034, 0.08, 0.066, segS, segS - 2), camoF({ bone: TH, p: [sx * 0.08, -0.19, 0.0], r: [0, 0, sx * 0.06] }));
     S.add(ell(0.036, 0.02, 0.068, segS, 4), camoF({ bone: TH, p: [sx * 0.086, -0.125, 0.0], r: [0, 0, sx * 0.06], ao: 0.85, detail: true }));
     // shin
-    S.add(lathe([[0, 0.025], [0.064, 0.015], [0.068, -0.05], [0.07, -0.12], [0.064, -0.2], [0.055, -0.29], [0.058, -0.35], [0, -0.36]], seg),
-      camoF({ bone: SH, blend: [{ bone: TH, axis: [0, 1, 0], at: 0.0, w: 0.04 }] }));
     // knee pad
     S.add(ell(0.056, 0.064, 0.034, segS, segS - 2), gear2F({ bone: SH, p: [0, -0.035, -0.052], r: [-0.12, 0, 0], col: sc.name === 'blackops' ? 0x2a2b2e : sc.gear2 }));
     S.add(cyl(0.064, 0.064, 0.018, segS, true), gearF({ bone: SH, p: [0, -0.085, 0.0], detail: true }));
@@ -295,6 +372,8 @@ function buildSoldier(variant, lod) {
     S.add(rbox(0.092, 0.07, 0.25, 0.034, rs + 1), { ...bc, p: [0, -0.034, -0.06] });
     S.add(ell(0.05, 0.04, 0.075, segS, 8), { ...bc, p: [0, -0.04, -0.165] });
     S.add(rbox(0.098, 0.024, 0.27, 0.011, rs), { bone: FT, col: sc.sole, rough: 0.9, p: [0, -0.068, -0.065], noDust: true });
+    for (let k = 0; k < 5; k++) for (const d of [-1, 1]) S.add(cyl(0.0025, 0.0025, 0.05, 4), { bone: FT, col: 0x2a241c, rough: 0.9, p: [0, 0.11 - k * 0.025, -0.059 + (k > 2 ? -0.01 * (k - 2) : 0)], r: [0, 0, Math.PI / 2 + d * 0.45], detail: true });
+    S.add(rbox(0.07, 0.03, 0.05, 0.008, 1), { bone: FT, col: sc.sole, rough: 0.9, p: [0, -0.062, 0.03], noDust: true });
     S.add(rbox(0.035, 0.012, 0.1, 0.005, 1), { bone: FT, col: 0x1e1c19, rough: 0.8, p: [0, 0.01, -0.07], r: [-0.45, 0, 0], detail: true });
   }
 

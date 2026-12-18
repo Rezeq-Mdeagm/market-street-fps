@@ -6,6 +6,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // cover-point validation / surface queries), face-local frames for facades, clutter chunks with distance culling.
 
 export const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
+/** Build-time detail tier: ultra adds facade damage, wet ground, vehicle interiors etc. (set by buildMap from perf.quality). */
+export const Q = { ultra: false };
 const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
 const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3();
 
@@ -58,6 +60,7 @@ export class Kit {
     this.extra = [];                  // ready THREE objects to add
     this.own = new Map();             // own (non-contract) material -> { geos, shadow }
     this.stats = { geos: 0, colliders: 0 };
+    this.marks = [];                  // facade features (windows, AC units) for weathering decals
   }
 
   /** Add geometry with transform matrix. opts: { shadow, receive, uv:'world'|'keep', chunk } */

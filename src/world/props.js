@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Kit, mk, compose, UNIT_BOX } from './kit.js';
+import { Kit, mk, compose, UNIT_BOX, Q } from './kit.js';
 
 // Procedural prop library. All props take (kit, ...) and push batched geometry + colliders + cover footprints.
 // Every prop that blocks movement gets a box collider matching its silhouette.
@@ -443,10 +443,28 @@ export function car(kit, rng, x, z, yaw, { type = 'sedan', color = 0xd8d6cf, bur
     // charred interior visible through empty window frames
     T2(UNIT_BOX, K.dark, [p.cabin[0][0] * 0.3 + 0.3, 1.05, 0], [0, 0, 0], [1.6, 0.25, p.W - 0.5]);
     T2(UNIT_BOX, mk('metal', { color: 0x2a2724 }), [0.2, 1.18, 0], [0, 0, -0.3], [0.1, 0.5, p.W - 0.6]);
+  } else if (Q.ultra) {
+    // visible interior through the glass: seats, headrests, dash, steering wheel, parcel shelf
+    const c0 = p.cabin[0][0], c3 = p.cabin[3][0], seatK = mk('fabric', { color: 0x2c2a28 }), dashK = mk('plastic', { color: 0x1c1d1e });
+    T2(UNIT_BOX, dashK, [c0 + 0.32, 1.02, 0], [0, 0, 0.25], [0.5, 0.16, p.W - 0.4]);
+    T2(UNIT_BOX, dashK, [c0 + 0.9, 0.72, 0], [0, 0, 0], [Math.max(0.6, c3 - c0 - 0.9), 0.5, p.W - 0.35]);
+    for (const sz of [-0.38, 0.38]) {
+      T2(UNIT_BOX, seatK, [c0 + 1.05, 1.18, sz], [0, 0, -0.22], [0.12, 0.62, 0.5]);
+      T2(UNIT_BOX, seatK, [c0 + 1.0, 1.55, sz], [0, 0, -0.2], [0.1, 0.18, 0.28]);
+    }
+    if (type !== 'pickup') T2(UNIT_BOX, seatK, [c3 - 0.38, 1.15, 0], [0, 0, -0.25], [0.12, 0.58, p.W - 0.45]);
+    T2(WHEEL_TORUS(), dashK, [c0 + 0.62, 1.16, -0.38], [0, Math.PI / 2, 0.5], [0.72, 0.72, 0.5]);
+    T(p.glass, K.glass, { shadow: false });
+    // panel gaps: door seams, hood + boot lines
+    for (const sz of [-1, 1]) for (const gx of [c0 + 0.05, (p.cabin[1][0] + p.cabin[2][0]) / 2 + 0.1, ...(type === 'pickup' ? [] : [c3 - 0.1])])
+      T2(UNIT_BOX, K.dark, [gx, 0.66, sz * (p.W / 2 + 0.022)], [0, 0, 0], [0.012, 0.58, 0.006], { shadow: false });
+    T2(UNIT_BOX, K.dark, [c0 - 0.55, 0.96, 0], [0, 0, -0.12], [0.012, 0.01, p.W - 0.3], { shadow: false });
   } else {
     T2(p.glass, mk('plastic', { color: 0x0d0f11 }), [0, 0, 0], [0, 0, 0], [0.995, 0.995, 0.99]);
     T(p.glass, K.glass, { shadow: false });
   }
+  // wheel-well liners: stop the arches reading as see-through holes
+  for (const sx of [-1, 1]) T2(CYL(p.r + 0.07, p.r + 0.07, p.W - 0.42, 12, true), K.dark, [sx * p.wb / 2, 0.36, 0], [Math.PI / 2, 0, 0], [1, 1, 1], { shadow: false });
   // wheels / rims
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const wx = sx * p.wb / 2, wz = sz * (p.W / 2 - 0.12);
@@ -626,7 +644,8 @@ export function rubble(kit, rng, x, z, rx, rz, h, { gy = 0, col = true, rebar = 
     const s = big ? 0.28 + rng() * 0.3 : 0.05 + Math.pow(rng(), 2) * 0.22;
     const ly = gy + h * 0.62 * (1 - rr * rr) + s * 0.25;
     const kind = rng();
-    if (kind < 0.55) kit.geo(ICO(1, 0), rng() < 0.5 ? K.rubble : K.rubbleDark, M([px, ly, pz], [rng() * 3, rng() * 3, rng() * 3], [s, s * (0.65 + rng() * 0.3), s * (0.7 + rng() * 0.3)]), { chunk });
+    if (kind < 0.55 && !big) kit.geo(ICO(1, 0), rng() < 0.5 ? K.rubble : K.rubbleDark, M([px, ly, pz], [rng() * 3, rng() * 3, rng() * 3], [s, s * (0.65 + rng() * 0.3), s * (0.7 + rng() * 0.3)]), { chunk });
+    else if (big && kind < 0.55) kit.geo(UNIT_BOX, K.rubble, M([px, ly, pz], [(rng() - 0.5) * 0.9, rng() * 3, (rng() - 0.5) * 0.9], [s * 1.8, s * 0.5, s * 1.2]), { chunk });
     else if (kind < 0.85) kit.geo(UNIT_BOX, rng() < 0.6 ? mk('brick') : K.rubble, M([px, ly, pz], [rng() * 3, rng() * 3, rng() * 3], [s * 1.6, s * 0.75, s * 0.8]), { chunk });
     else kit.geo(UNIT_BOX, K.rubble, M([px, ly, pz], [(rng() - 0.5) * 1.2, rng() * 3, (rng() - 0.5) * 1.2], [s * 2.2, s * 0.45, s * 1.6]), { chunk });
   }

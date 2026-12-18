@@ -12,6 +12,6 @@ export const FX = {
   uFxBulbPos: { value: Array.from({ length: MAX_BULBS }, () => new THREE.Vector3()) }, // VIEW space, updated per frame
   uFxBulbCount: { value: 0 },
   uFxBulbCol: { value: new THREE.Color(1.0, 0.62, 0.3).multiplyScalar(14) },
-  uFxWindowCol: { value: new THREE.Color(0.55, 0.40, 0.27) },  // irradiance (linear)
+  uFxWindowCol: { value: new THREE.Color(0.40, 0.29, 0.20) },  // irradiance (linear)
   uFxBulbRange: { value: 9.0 },
 };

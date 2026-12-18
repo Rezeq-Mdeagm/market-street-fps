@@ -18,6 +18,11 @@ export default async function ({ open, assert, log }) {
       ev.emit('enemy:footstep', { pos: P(2, 0, cp.z - 10), surface: 'asphalt' });
     }
     const peak = a.stats();
+    for (const w of ['ar', 'pistol', 'smg', 'shotgun', 'sniper', 'lmg', 'revolver']) {
+      if (!a.buffers['gun_' + (w === 'ar' ? 'ar' : w) + '0']) errs.push('missing gunshot ' + w); }
+    for (const st of ['lidopen', 'beltin', 'lidclose', 'cylopen', 'eject', 'cylclose', 'shellinsert', 'pump', 'bolt']) ev.emit('weapon:reload', { stage: st, weaponId: st.startsWith('cyl') || st === 'eject' ? 'revolver' : st.includes('lid') || st.includes('belt') ? 'lmg' : 'shotgun', ownerTag: 'player' });
+    ev.emit('weapon:pump', { weaponId: 'shotgun' }); ev.emit('weapon:bolt', { weaponId: 'sniper' });
+    for (const k of ['fol_pump', 'fol_boltHeavy', 'fol_belt', 'fol_cylEject', 'fol_shellIn']) if (!a.buffers[k]) errs.push('missing ' + k);
     for (const st of ['start', 'magout', 'magin', 'bolt', 'end']) ev.emit('weapon:reload', { stage: st, weaponId: 'ar', ownerTag: 'player' });
     ev.emit('weapon:dryfire', { weaponId: 'ar' }); ev.emit('weapon:shell', { pos: cp.clone(), surface: 'concrete' });
     ev.emit('bullet:whiz', { point: P(cp.x + 1, cp.y, cp.z), dir: P(0, 0, 1) });

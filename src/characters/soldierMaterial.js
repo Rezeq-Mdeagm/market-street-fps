@@ -38,13 +38,15 @@ float h_fbm(vec3 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += 
 
 const cache = new WeakMap();
 
-export function soldierMaterial(game, schemeIndex) {
+export function soldierMaterial(game, schemeIndex, ultra = false) {
   let m = cache.get(game);
   if (!m) { m = new Map(); cache.set(game, m); }
-  const key = schemeIndex % SCHEMES.length;
+  const key = (schemeIndex % SCHEMES.length) + (ultra ? 10 : 0);
   if (m.has(key)) return m.get(key);
-  const sc = SCHEMES[key];
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0 });
+  const sc = SCHEMES[key % 10];
+  const mat = ultra
+    ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0, sheen: 1.0, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.22, 0.22, 0.2) })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0 });
   mat.name = `soldier-${sc.name}`;
   const uniforms = {
     uCamo0: { value: new THREE.Color(sc.camo[0]) }, uCamo1: { value: new THREE.Color(sc.camo[1]) },
@@ -111,7 +113,12 @@ diffuseColor.rgb *= mix(vec3(1.0), camo, vMat.x);
 diffuseColor.rgb *= 1.0 + ((weave - 0.5) * 0.07 + (crease - 0.5) * 0.22) * fab;
 diffuseColor.rgb *= (1.0 - web * 0.13) * (1.0 - max(0.0, -folds) * 0.12);
 `)
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vMat.y + (crease - 0.5) * 0.18 * fab - (1.0 - fab) * (cn3 - 0.5) * 0.08, 0.04, 1.0);`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(abs(vMat.y) + (crease - 0.5) * 0.18 * fab - (1.0 - fab) * (cn3 - 0.5) * 0.08, 0.04, 1.0);`)
+      .replace('#include <metalnessmap_fragment>', `float metalnessFactor = vMat.y < 0.0 ? 0.85 : 0.0;`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+#ifdef USE_SHEEN
+material.sheenColor *= clamp(vMat.z, 0.0, 1.0) * diffuseColor.rgb * 2.5;
+#endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 // readability fill: soldiers must never crush to pure black in shade (sky bounce + soft rim)
 {
@@ -131,7 +138,7 @@ diffuseColor.rgb *= (1.0 - web * 0.13) * (1.0 - max(0.0, -folds) * 0.12);
   normal = normalize(abs(fDet) * normal - vGrad * 0.6);
 }`);
   };
-  mat.customProgramCacheKey = () => 'soldier-v6';
+  mat.customProgramCacheKey = () => 'soldier-v7' + (ultra ? 'u' : '');
   m.set(key, mat);
   return mat;
 }

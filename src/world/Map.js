@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeRng } from '../core/rng.js';
-import { Kit } from './kit.js';
+import { Kit, Q } from './kit.js';
+import { buildDetail } from './detail.js';
 import { SignAtlas } from './signs.js';
 import { buildBuildings } from './buildings.js';
 import { buildStreet } from './street.js';
@@ -16,6 +17,7 @@ export async function buildMap(game) {
   const t0 = performance.now();
   const seed = Number(game.params?.get?.('seed') ?? 1337);
   const rng = makeRng((seed * 7919 + 17) >>> 0); // isolated stream: map layout never shifts when other systems use game.rng
+  Q.ultra = (game.perf?.quality ?? game.params?.get?.('quality')) === 'ultra';
   const kit = new Kit(game, rng);
   const atlas = new SignAtlas(rng);
   const bulb = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 4.2, 2.2) }); bulb.name = 'map:bulb';
@@ -28,6 +30,7 @@ export async function buildMap(game) {
 
   buildBuildings(kit, ctx);
   buildStreet(kit, ctx);
+  if (Q.ultra) buildDetail(kit, ctx); // facade weathering, wet ground, roofline clutter (visual only)
 
   const { root, chunkGroups } = kit.build(game.scene);
 
@@ -76,7 +79,7 @@ export async function buildMap(game) {
     }
   }
 
-  const stats = { buildMs: Math.round(performance.now() - t0), colliders: kit.stats.colliders, pieces: kit.stats.geos, cover: coverPoints.length, meshes: root.children.length };
+  const stats = { ultra: Q.ultra, buildMs: Math.round(performance.now() - t0), colliders: kit.stats.colliders, pieces: kit.stats.geos, cover: coverPoints.length, meshes: root.children.length };
   if (game.params?.has?.('mapdebug')) console.info('[map]', stats);
 
   const world = {

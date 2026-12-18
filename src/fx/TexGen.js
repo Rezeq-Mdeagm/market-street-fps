@@ -32,10 +32,25 @@ void main(){
   avg /= 16.;
   float cav = clamp(1. - max(avg - h, 0.) * uCavity, .35, 1.);
   vec3 alb = uLinear > .5 ? a.rgb : pow(max(a.rgb, 0.), vec3(2.2));
+  float rough = d.g;
+  if (uLinear < .5) {
+    // physically plausible albedo: slightly desaturated, kept inside real-world range (~0.03..0.75 linear)
+    float l = dot(alb, vec3(.2126, .7152, .0722));
+    alb = mix(vec3(l), alb, .86);
+    alb = clamp(alb, vec3(.025), vec3(.75));
+    // height-based dust/dirt settling into crevices (cavity) + dusty roughness there
+    float crev = clamp((1. - cav) * 1.6, 0., 1.);
+    alb = mix(alb, alb * vec3(.62, .56, .48) + vec3(.012, .010, .008), crev * .55);
+    rough = mix(rough, max(rough, .9), crev * .6);
+    // micro roughness breakup (high frequency, wraps with the tile)
+    vec2 q = floor(vUv / uTexel);
+    float h1 = fract(sin(dot(mod(q, 1. / uTexel), vec2(12.9898, 78.233))) * 43758.5453);
+    rough = clamp(rough + (h1 - .5) * .07, .02, 1.);
+  }
   alb *= mix(1., cav, .3);
   oAlb = vec4(alb, a.a);
   oNrm = vec4(n * .5 + .5, 1.);
-  oOrm = vec4(clamp(d.r * cav, 0., 1.), clamp(d.g, .02, 1.), clamp(d.b, 0., 1.), 1.);
+  oOrm = vec4(clamp(d.r * cav, 0., 1.), clamp(rough, .02, 1.), clamp(d.b, 0., 1.), 1.);
 }`;
 
 /**
@@ -69,11 +84,11 @@ export class TexGen {
     return t;
   }
 
-  bake(name, variant = 0) {
+  bake(name, variant = 0, extraScale = 1) {
     const def = GENERATORS[name];
     if (!def) throw new Error('TexGen: unknown material ' + name);
     const t0 = performance.now();
-    const res = Math.max(64, Math.round(def.res * this.resScale));
+    const res = Math.min(2048, Math.max(64, Math.round(def.res * this.resScale * extraScale)));
     const frag = GLSL_LIB + `
 layout(location = 0) out vec4 oA;
 layout(location = 1) out vec4 oD;

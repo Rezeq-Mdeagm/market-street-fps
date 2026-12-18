@@ -30,7 +30,6 @@ void main(){
   ruv = min(ruv, vec2(0.12));
   float rot = ign(gl_FragCoord.xy + uFrame * 5.588) * 6.2831;
   float occ = 0.;
-  const int NS = 10;
   for (int i = 0; i < NS; i++){
     float fi = (float(i) + 0.5) / float(NS);
     float a = float(i) * 2.39996 + rot;
@@ -59,16 +58,24 @@ void main(){
 class AOPass extends Pass {
   constructor(camera) {
     super();
-    this.camera = camera; this.needsSwap = false; this.frame = 0;
+    this.camera = camera; this.needsSwap = false; this.frame = 0; this.full = false; this._w = 1; this._h = 1;
     this.rtA = halfRT(1, 1); this.rtB = halfRT(1, 1);
     this.mat = fsMat(AO_FRAG, { tDepth: { value: null }, uProjInv: { value: new THREE.Matrix4() }, uProjScale: { value: new THREE.Vector2() },
       uTexel: { value: new THREE.Vector2() }, uRadius: { value: 0.55 }, uIntensity: { value: 1.0 }, uFrame: { value: 0 } });
+    this.mat.defines = { NS: 10 };
     this.blur = fsMat(AO_BLUR, { tAO: { value: this.rtA.texture }, uTexel: { value: new THREE.Vector2() } });
     this.quad = new FullScreenQuad(this.mat);
   }
   get texture() { return this.rtB.texture; }
+  /** ultra: full-resolution AO with 16 samples (no upsampling halos); otherwise half-res, 10 samples */
+  setMode(full) {
+    if (this.full === full) return;
+    this.full = full; this.mat.defines.NS = full ? 16 : 10; this.mat.needsUpdate = true; this.setSize(this._w, this._h);
+  }
   setSize(w, h) {
-    const hw = Math.ceil(w / 2), hh = Math.ceil(h / 2);
+    this._w = w; this._h = h;
+    const div = this.full ? 1 : 2;
+    const hw = Math.ceil(w / div), hh = Math.ceil(h / div);
     this.rtA.setSize(hw, hh); this.rtB.setSize(hw, hh);
     this.mat.uniforms.uTexel.value.set(1 / w, 1 / h);
     this.blur.uniforms.uTexel.value.set(1 / hw, 1 / hh);
@@ -161,12 +168,95 @@ class BloomPass extends Pass {
   dispose() { this.rts.forEach((r) => r.dispose()); this.down.dispose(); this.up.dispose(); this.quad.dispose(); }
 }
 
+// ------------------------------------------------------------------------------------------------ Eye adaptation
+const LUM_DOWN = /* glsl */`
+uniform sampler2D tSrc; uniform vec2 uCell; varying vec2 vUv;
+void main(){
+  float s = 0.;
+  for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++){
+    vec3 c = texture2D(tSrc, vUv + (vec2(x, y) - 1.5) * uCell * 0.25).rgb;
+    s += log(max(dot(c, vec3(.2126, .7152, .0722)), 1e-4));
+  }
+  gl_FragColor = vec4(s / 16., 0., 0., 1.);
+}`;
+const LUM_AVG = /* glsl */`
+uniform sampler2D tSrc; uniform sampler2D tPrev; uniform float uK; varying vec2 vUv;
+void main(){
+  float s = 0., w = 0.;
+  for (int y = 0; y < 9; y++) for (int x = 0; x < 16; x++){
+    vec2 uv = (vec2(x, y) + 0.5) / vec2(16., 9.);
+    float k = 1.0 + 2.0 * max(0.0, 1.0 - length((uv - 0.5) * vec2(1.6, 2.0)));   // centre-weighted metering
+    s += texture2D(tSrc, uv).r * k; w += k;
+  }
+  float cur = s / w, prev = texture2D(tPrev, vec2(0.5)).r;
+  gl_FragColor = vec4(mix(prev, cur, uK), 0., 0., 1.);
+}`;
+class AdaptPass extends Pass {
+  constructor() {
+    super();
+    this.needsSwap = false;
+    this.small = halfRT(32, 18);
+    this.rt = [halfRT(1, 1), halfRT(1, 1)]; this.i = 0; this.first = true; this.dt = 1 / 60; this.speed = 1.6;
+    this.down = fsMat(LUM_DOWN, { tSrc: { value: null }, uCell: { value: new THREE.Vector2(1 / 32, 1 / 18) } });
+    this.avg = fsMat(LUM_AVG, { tSrc: { value: this.small.texture }, tPrev: { value: null }, uK: { value: 1 } });
+    this.quad = new FullScreenQuad(this.down);
+  }
+  get texture() { return this.rt[this.i].texture; }
+  render(renderer, writeBuffer, readBuffer) {
+    this.down.uniforms.tSrc.value = readBuffer.texture;
+    this.quad.material = this.down; renderer.setRenderTarget(this.small); this.quad.render(renderer);
+    const prev = this.rt[this.i], next = this.rt[1 - this.i];
+    this.avg.uniforms.tPrev.value = prev.texture;
+    this.avg.uniforms.uK.value = this.first ? 1 : 1 - Math.exp(-this.dt * this.speed);
+    this.quad.material = this.avg; renderer.setRenderTarget(next); this.quad.render(renderer);
+    this.i = 1 - this.i; this.first = false;
+  }
+  dispose() { this.small.dispose(); this.rt.forEach((r) => r.dispose()); this.down.dispose(); this.avg.dispose(); this.quad.dispose(); }
+}
+
+// ------------------------------------------------------------------------------------------------ Sun shafts
+const SHAFT_FRAG = /* glsl */`
+uniform sampler2D tColor; uniform sampler2D tDepth; uniform vec2 uSun; uniform float uAspect; varying vec2 vUv;
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+void main(){
+  vec2 d = uSun - vUv;
+  const int N = 40;
+  vec2 st = d / float(N) * 0.85;
+  vec2 p = vUv + st * ign(gl_FragCoord.xy);
+  vec3 acc = vec3(0.); float w = 1.0;
+  for (int i = 0; i < N; i++){
+    float sky = step(0.99999, texture2D(tDepth, p).x);
+    vec3 c = min(texture2D(tColor, p).rgb, vec3(6.0));
+    acc += c * sky * w; w *= 0.965; p += st;
+  }
+  float fall = exp(-length(d * vec2(uAspect, 1.0)) * 1.6);
+  gl_FragColor = vec4(acc / float(N) * fall, 1.0);
+}`;
+class ShaftPass extends Pass {
+  constructor() {
+    super();
+    this.needsSwap = false; this.rt = halfRT(1, 1); this.strength = 0;
+    this.mat = fsMat(SHAFT_FRAG, { tColor: { value: null }, tDepth: { value: null }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uAspect: { value: 1.7 } });
+    this.quad = new FullScreenQuad(this.mat);
+  }
+  get texture() { return this.rt.texture; }
+  setSize(w, h) { this.rt.setSize(Math.ceil(w / 2), Math.ceil(h / 2)); this.mat.uniforms.uAspect.value = w / h; }
+  render(renderer, writeBuffer, readBuffer) {
+    if (this.strength <= 0.001) return;
+    this.mat.uniforms.tColor.value = readBuffer.texture; this.mat.uniforms.tDepth.value = readBuffer.depthTexture;
+    renderer.setRenderTarget(this.rt); this.quad.render(renderer);
+  }
+  dispose() { this.rt.dispose(); this.mat.dispose(); this.quad.dispose(); }
+}
+
 // ------------------------------------------------------------------------------------------------ Grade / tonemap
 const GRADE_FRAG = /* glsl */`
 uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform sampler2D tBloom;
 uniform float uAO; uniform float uBloom; uniform float uExposure; uniform float uTime; uniform vec2 uRes;
 uniform float uGrain; uniform float uVignette; uniform float uCA; uniform float uSat; uniform float uContrast;
 uniform float uHurt; uniform float uFlash; uniform float uPulse;
+uniform sampler2D tAdapt; uniform float uAuto; uniform float uKey; uniform sampler2D tShaft; uniform float uShaft; uniform vec3 uShaftCol;
+uniform vec3 uToeTint; uniform vec3 uShadowTint; uniform vec3 uHighTint;
 varying vec2 vUv;
 vec3 RRTAndODTFit(vec3 v){ vec3 a = v * (v + 0.0245786) - 0.000090537; vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081; return a / b; }
 vec3 aces(vec3 color){
@@ -185,17 +275,20 @@ void main(){
   } else col = texture2D(tDiffuse, vUv).rgb;
   if (uAO > 0.0) { float ao = texture2D(tAO, vUv).r; col *= mix(1.0, ao, uAO); }
   if (uBloom > 0.0) col += texture2D(tBloom, vUv).rgb * uBloom;
-  col *= uExposure * (1.0 + uFlash);
+  if (uShaft > 0.0) col += texture2D(tShaft, vUv).rgb * uShaftCol * uShaft;
+  float avgL = exp(texture2D(tAdapt, vec2(0.5)).r);
+  float autoE = clamp(pow(uKey / max(avgL, 1e-4), 0.6), 0.5, 1.6);
+  col *= uExposure * mix(1.0, autoE, uAuto) * (1.0 + uFlash);
   // --- grade in scene-linear: saturation, split-tone (teal shadows / warm highlights)
   float L = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = max(mix(vec3(L), col, uSat * (1.0 - uHurt * 0.55)), 0.0);
   float t = smoothstep(0.015, 0.45, L);
-  col *= mix(vec3(0.90, 1.0, 1.10), vec3(1.07, 1.0, 0.90), t);
+  col *= mix(uShadowTint, uHighTint, t);
   col = aces(col);
   col = toSRGB(col);
   // --- display-space contrast S-curve + filmic toe lift (cool) + highlight shoulder warmth
   col = mix(col, col * col * (3.0 - 2.0 * col), uContrast);
-  col = col * 0.965 + vec3(0.010, 0.016, 0.022);
+  col = col * 0.975 + uToeTint;
   // vignette + hurt edge
   float vig = smoothstep(0.85, 0.15, r2 * 1.6);
   col *= mix(1.0, vig, uVignette);
@@ -216,7 +309,12 @@ class GradePass extends Pass {
     this.mat = fsMat(GRADE_FRAG, {
       tDiffuse: { value: null }, tAO: { value: null }, tBloom: { value: null }, uAO: { value: 0 }, uBloom: { value: 0 },
       uExposure: { value: 0.8 }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.022 },
-      uVignette: { value: 0.32 }, uCA: { value: 0.0 }, uSat: { value: 1.05 }, uContrast: { value: 0.22 }, uHurt: { value: 0 }, uFlash: { value: 0 }, uPulse: { value: 0 },
+      uVignette: { value: 0.2 }, uCA: { value: 0.0 }, uSat: { value: 0.97 }, uContrast: { value: 0.1 }, uHurt: { value: 0 }, uFlash: { value: 0 }, uPulse: { value: 0 },
+      // neutral photographic grade (MWII-like): near-neutral split tone with only a hint of warmth in highlights
+      uShadowTint: { value: new THREE.Vector3(0.985, 1.0, 1.02) }, uHighTint: { value: new THREE.Vector3(1.025, 1.0, 0.965) },
+      uToeTint: { value: new THREE.Vector3(0.008, 0.009, 0.011) },
+      tAdapt: { value: null }, uAuto: { value: 1 }, uKey: { value: 0.15 }, tShaft: { value: null }, uShaft: { value: 0 },
+      uShaftCol: { value: new THREE.Vector3(1.0, 0.78, 0.55) },
     });
     this.quad = new FullScreenQuad(this.mat);
   }
@@ -246,13 +344,17 @@ export class PostFX {
     this.composer = new EffectComposer(r, rt);
     this.renderPass = new RenderPass(game.scene, game.camera);
     this.ao = new AOPass(game.camera);
+    this.adapt = new AdaptPass();
+    this.shafts = new ShaftPass();
     this.bloom = new BloomPass(5);
     this.grade = new GradePass();
     this.smaa = new SMAAPass();
     this.fxaa = new FXAAPass();
-    for (const p of [this.renderPass, this.ao, this.bloom, this.grade, this.smaa, this.fxaa]) this.composer.addPass(p);
+    for (const p of [this.renderPass, this.ao, this.adapt, this.shafts, this.bloom, this.grade, this.smaa, this.fxaa]) this.composer.addPass(p);
     this.grade.mat.uniforms.tAO.value = this.ao.texture;
     this.grade.mat.uniforms.tBloom.value = this.bloom.texture;
+    this.grade.mat.uniforms.tShaft.value = this.shafts.texture;
+    this._sunNdc = new THREE.Vector3(); this._camDir = new THREE.Vector3();
     this.enabled = !game.params?.has?.('nopost');
     this._hurt = 0; this._flash = 0; this._time = 0;
     game.events.on('player:damaged', (e) => { this._hurtKick = Math.min(1, (this._hurtKick ?? 0) + (e?.amount ?? 10) / 60); });
@@ -266,16 +368,20 @@ export class PostFX {
   setQuality(q, force = false) {
     if (q === this.quality && !force) return;
     this.quality = q;
-    const hi = q === 'high', lo = q === 'low';
-    this.ao.enabled = hi;
+    const ul = q === 'ultra', hi = q === 'high' || ul, lo = q === 'low';
+    this.ao.enabled = hi; this.ao.setMode(ul);
+    this.adapt.enabled = !lo;
+    this.shafts.enabled = ul;
     this.bloom.enabled = !lo;
     this.smaa.enabled = hi;
     this.fxaa.enabled = !hi;
     const u = this.grade.mat.uniforms;
-    u.uAO.value = hi ? 0.85 : 0;
-    u.uBloom.value = lo ? 0 : 0.12;
-    u.uCA.value = hi ? 0.006 : 0;
-    u.uGrain.value = lo ? 0.0 : 0.022;
+    u.uAO.value = ul ? 0.95 : hi ? 0.8 : 0;
+    u.uBloom.value = lo ? 0 : 0.07;
+    u.uCA.value = ul ? 0.004 : 0;
+    u.uGrain.value = lo ? 0.0 : 0.014;
+    u.uAuto.value = lo ? 0 : 1;
+    u.tAdapt.value = this.adapt.texture;
     this.composer.setPixelRatio(this.game.renderer.getPixelRatio());
   }
 
@@ -303,9 +409,21 @@ export class PostFX {
     g.lighting?.preRender?.(g.camera);
     if (!this.enabled) { g.renderer.toneMapping = THREE.ACESFilmicToneMapping; g.renderer.render(g.scene, g.camera); return; }
     const u = this.grade.mat.uniforms;
+    // eye adaptation step + sun shafts (screen-space radial scattering, only when looking toward the sun)
+    this.adapt.dt = Math.min(0.1, dt > 0 ? dt : 1 / 60);
+    if (this.shafts.enabled && g.lighting?.sunDir) {
+      g.camera.getWorldDirection(this._camDir);
+      const facing = this._camDir.dot(g.lighting.sunDir);
+      this._sunNdc.copy(g.lighting.sunDir).multiplyScalar(400).add(g.camera.position).project(g.camera);
+      const on = facing > 0 ? Math.min(1, Math.max(0, (facing - 0.15) / 0.5)) : 0;
+      this.shafts.strength = on;
+      this.shafts.mat.uniforms.uSun.value.set(this._sunNdc.x * 0.5 + 0.5, this._sunNdc.y * 0.5 + 0.5);
+      u.uShaft.value = on * 0.55;
+    } else { this.shafts.strength = 0; u.uShaft.value = 0; }
     u.uTime.value = this._time; u.uHurt.value = this._hurt; u.uPulse.value = Math.min(1, (this._pulse ?? 0) * this._hurt); u.uFlash.value = this._flash;
     // AA pass is the last enabled pass -> renders to screen
     this.smaa.renderToScreen = this.smaa.enabled; this.fxaa.renderToScreen = this.fxaa.enabled;
     this.composer.render(dt);
+    u.tAdapt.value = this.adapt.texture;   // ping-pong: next frame reads the newest adapted value
   }
 }

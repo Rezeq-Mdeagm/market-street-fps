@@ -74,6 +74,7 @@ function leaf(kit, F, hingeU, v0, wl, hl, side, a, key) {
 }
 
 function acUnit(kit, F, u, v, w = 0) {
+  kit.marks.push({ F, u0: u - 0.42, u1: u + 0.42, v0: v, v1: v + 0.55, ac: true });
   kit.fbox(F, u - 0.42, u + 0.42, v, v + 0.55, w, w + 0.3, ACKEY);
   kit.fgeo(F, CYL(0.19, 0.19, 0.02, 14), mk('plastic', { color: 0x2a2a2a }), [u - 0.1, v + 0.275, w + 0.305], [Math.PI / 2, 0, 0], [1, 1, 1], { shadow: false });
   for (let i = 0; i < 5; i++) kit.fbox(F, u - 0.32 + i * 0.045 + 0.4, u - 0.3 + i * 0.045 + 0.4, v + 0.08, v + 0.47, w + 0.3, w + 0.31, mk('plastic', { color: 0x8a8a84 }), { shadow: false });
@@ -85,6 +86,7 @@ function acUnit(kit, F, u, v, w = 0) {
 /** Recessed window with frame, glass, interior darkness, sill, lintel, optional shutters/bars/AC. */
 function recessedWindow(kit, F, u0, u1, v0, v1, style, rng, { raw = false, depth = 0.25, frameKey } = {}) {
   const r = rng;
+  kit.marks.push({ F, u0, u1, v0, v1, win: true });
   kit.fbox(F, u0, u1, v0, v1, -depth + 0.005, -depth + 0.01, DARKWIN, { shadow: false });
   if (r() < 0.55) { // curtains
     const ck = r.pick(CURTAIN), cut = r() * 0.5;
@@ -131,6 +133,7 @@ function recessedWindow(kit, F, u0, u1, v0, v1, style, rng, { raw = false, depth
 
 /** Flat window on a back/side wall (no recess): dark pane, protruding frame & sill, optional bars/AC. */
 function flatWindow(kit, F, u0, u1, v0, v1, rng, raw) {
+  kit.marks.push({ F, u0, u1, v0, v1, win: true, flat: true });
   kit.fbox(F, u0, u1, v0, v1, 0.0, 0.012, DARKWIN, { shadow: false });
   if (rng() < 0.4) kit.fbox(F, u0 + 0.05, u1 - 0.05, v0 + 0.05, v0 + (v1 - v0) * (0.4 + rng() * 0.5), 0.012, 0.016, rng.pick(CURTAIN), { shadow: false });
   const fk = raw ? K.metal : TRIM_DARK, t = 0.07;

@@ -1,5 +1,5 @@
 // Frame timing, ?perf=1 overlay and adaptive quality (high -> medium -> low when frame time stays high).
-const QUALITIES = ['low', 'medium', 'high'];
+const QUALITIES = ['low', 'medium', 'high', 'ultra'];
 const N = 240;
 
 export class Perf {
@@ -7,8 +7,9 @@ export class Perf {
     this.game = game;
     const p = game.params;
     const q = p?.get?.('quality');
-    this.quality = QUALITIES.includes(q) ? q : 'high';
+    this.quality = QUALITIES.includes(q) ? q : (!game.headless && Perf.capable(game.renderer) ? 'ultra' : 'high');
     // adaptivity only when the user did not force a preset, and never in the harness (software GL)
+    this._ultraOk = this.quality === 'ultra';
     this.adaptive = p?.get?.('adaptive') === '1' || (!QUALITIES.includes(q) && !game.headless && p?.get?.('adaptive') !== '0');
     this.frameMs = new Float32Array(N);   // wall-clock frame intervals
     this.cpuMs = new Float32Array(N);     // JS tick (update) time
@@ -25,6 +26,18 @@ export class Perf {
     }
     this._ovT = 0;
     this._listeners = [];
+  }
+
+  /** Heuristic for defaulting to ultra: hardware GPU (not software GL / old iGPU), large textures, enough cores. */
+  static capable(renderer) {
+    try {
+      const gl = renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)).toLowerCase();
+      if (/swiftshader|llvmpipe|software|basic render|mali-[gt][0-9]|adreno \(tm\) [3-5]|intel\(r\) (hd|uhd) graphics [0-9]{3}\b/.test(name)) return false;
+      const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
+      return gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 16384 && cores >= 6;
+    } catch { return false; }
   }
 
   /** Called by Game.tick: JS update ms and render ms of the last frame. */
@@ -60,7 +73,7 @@ export class Perf {
     const qi = QUALITIES.indexOf(this.quality);
     if (this._slowSecs >= 4 && qi > 0 && this._lastSwitch > 5) { this.setQuality(QUALITIES[qi - 1]); this._slowSecs = 0; this._lastSwitch = 0; }
     // only climb back if we are very fast for a long time (avoid oscillation)
-    else if (this._fastSecs >= 20 && qi < 2 && this._lastSwitch > 20) { this.setQuality(QUALITIES[qi + 1]); this._fastSecs = 0; this._lastSwitch = 0; }
+    else if (this._fastSecs >= 20 && qi < QUALITIES.length - 1 && this._lastSwitch > 20 && (QUALITIES[qi + 1] !== 'ultra' || this._ultraOk)) { this.setQuality(QUALITIES[qi + 1]); this._fastSecs = 0; this._lastSwitch = 0; }
   }
 
   setQuality(q) {
@@ -68,7 +81,7 @@ export class Perf {
     this.quality = q;
     const g = this.game;
     const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
-    g.renderer.setPixelRatio(q === 'high' ? Math.min(dpr, 1.5) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1) * 0.8);
+    g.renderer.setPixelRatio(q === 'ultra' ? Math.min(dpr, 2) : q === 'high' ? Math.min(dpr, 1.5) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1) * 0.8);
     g.lighting?.setQuality?.(q);
     g.post?.setQuality?.(q);
     g.resize?.();

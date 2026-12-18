@@ -74,16 +74,18 @@ export class Synth {
 export const WEAPON_SOUND = {
   // body bandpass, body tau, thump f0/f1, thump tau, crack gain, mech base, tail tau, drive
   ar: { body: 1300, bodyQ: .7, bodyTau: .045, th0: 150, th1: 48, thTau: .09, crack: 1.0, mech: 2600, tail: .28, drive: 3.2, gain: 1 },
-  smg: { body: 1800, bodyQ: .8, bodyTau: .032, th0: 170, th1: 60, thTau: .06, crack: .8, mech: 3200, tail: .2, drive: 2.8, gain: .85 },
+  smg: { body: 2300, bodyQ: .9, bodyTau: .024, th0: 190, th1: 75, thTau: .045, crack: 1.1, mech: 3600, tail: .17, drive: 2.6, gain: .8 },
   pistol: { body: 1600, bodyQ: .8, bodyTau: .03, th0: 160, th1: 70, thTau: .05, crack: .9, mech: 3600, tail: .2, drive: 2.6, gain: .8 },
-  lmg: { body: 1000, bodyQ: .6, bodyTau: .06, th0: 130, th1: 42, thTau: .12, crack: 1.0, mech: 2000, tail: .35, drive: 3.6, gain: 1.05 },
-  sniper: { body: 900, bodyQ: .6, bodyTau: .08, th0: 120, th1: 36, thTau: .16, crack: 1.3, mech: 1800, tail: .5, drive: 4, gain: 1.15 },
-  shotgun: { body: 700, bodyQ: .5, bodyTau: .09, th0: 110, th1: 38, thTau: .15, crack: .7, mech: 1500, tail: .45, drive: 3.8, gain: 1.1 },
+  lmg: { body: 900, bodyQ: .55, bodyTau: .065, th0: 120, th1: 38, thTau: .15, crack: 1.0, mech: 1900, tail: .4, drive: 3.9, gain: 1.1 },
+  sniper: { body: 850, bodyQ: .55, bodyTau: .09, th0: 115, th1: 32, thTau: .2, crack: 2.0, mech: 1700, tail: .85, drive: 4.2, gain: 1.2, snap: 1 },
+  shotgun: { body: 520, bodyQ: .35, bodyTau: .11, th0: 95, th1: 34, thTau: .2, crack: .6, mech: 1400, tail: .6, drive: 4, gain: 1.15, wide: 1 },
+  revolver: { body: 1200, bodyQ: .7, bodyTau: .05, th0: 140, th1: 52, thTau: .1, crack: 1.6, mech: 2900, tail: .4, drive: 3.6, gain: 1.05, snap: .6 },
 };
 export function weaponProfile(id = 'ar') {
   const s = String(id).toLowerCase();
   if (WEAPON_SOUND[s]) return s;
   if (/smg|mp|uzi|vector|sub/.test(s)) return 'smg';
+  if (/revol|magnum|wheel/.test(s)) return 'revolver';
   if (/pist|hand|sidearm|glock|usp|deagle/.test(s)) return 'pistol';
   if (/lmg|mg|saw|pkm|machine/.test(s)) return 'lmg';
   if (/snip|dmr|marks|bolt|rifle_l/.test(s)) return 'sniper';
@@ -102,6 +104,13 @@ export function gunshot(S, p, { suppressed = false } = {}) {
   const body = S.burst(0.35, j(p.bodyTau) * (suppressed ? 0.6 : 1), { bp: j(p.body * (suppressed ? 0.7 : 1)), q: p.bodyQ });
   S.lp(body, suppressed ? 2200 : 6000);
   S.add(out, S.sat(S.norm(body, 1), p.drive), suppressed ? 0.35 : 0.85);
+  if (p.wide) {  // shotgun: several detuned bodies -> wide, boomy, smeared report
+    for (const k of [0.6, 1.45]) { const b2 = S.burst(0.4, j(p.bodyTau) * 1.2, { bp: p.body * k, q: .4 }); S.lp(b2, 3500); S.add(out, S.sat(S.norm(b2, 1), 3), 0.45, 0.002 * k); }
+  }
+  if (p.snap) {  // supersonic snap / sharp report: N-wave + bright crack layer
+    const n = Math.floor(0.0009 * S.sr); const nw = S.buf(0.01); for (let k = 0; k < n; k++) nw[k] = 1 - 2 * k / n;
+    S.add(out, nw, 0.9 * p.snap); S.add(out, S.burst(0.03, 0.003, { hp: 3500 }), 0.8 * p.snap);
+  }
   // 3. low thump (pressure wave)
   const th = S.tone(0.5, j(p.th0), j(p.th1), 0.025, j(p.thTau) * (suppressed ? 0.6 : 1));
   S.add(out, S.sat(th, 1.8), suppressed ? 0.45 : 0.95);
@@ -190,3 +199,25 @@ export function impulseResponse(S, { sec, tau, early, bright = 6000, predelay = 
   S.norm(L, 0.9); S.norm(R, 0.9);
   return [L, R];
 }
+
+// ------------------------------------------------------------------------------------------------ weapon foley
+const clickM = (S, f, tau = 0.006) => S.modal(0.08, f, [[1, .5, tau], [1.9, .4, tau * .8], [3.1, .3, tau * .6]]);
+const scrape = (S, sec, f, q = 1.5) => S.bp(S.env(S.noise(Math.floor(sec * S.sr)), sec * .3, sec * .35), f, q);
+export const FOLEY = {
+  pump(S) { const o = S.buf(0.5); S.add(o, scrape(S, .12, 1800), .5); S.add(o, clickM(S, 1500, .012), 1, .1); S.add(o, S.lp(S.burst(.06, .01), 900), .8, .1);
+    S.add(o, scrape(S, .1, 2100), .45, .19); S.add(o, clickM(S, 1900, .01), 1, .29); S.add(o, S.lp(S.burst(.05, .01), 1100), .7, .29); return S.norm(o, .85); },
+  boltHeavy(S) { const o = S.buf(0.75); S.add(o, clickM(S, 1600, .014), 1); S.add(o, scrape(S, .14, 2600, 2), .45, .03); S.add(o, clickM(S, 2100, .01), .8, .2);
+    S.add(o, scrape(S, .12, 2300, 2), .4, .36); S.add(o, clickM(S, 1800, .016), 1, .48); S.add(o, S.lp(S.burst(.08, .015), 800), .7, .48); return S.norm(o, .85); },
+  shellIn(S) { const o = S.buf(0.25); S.add(o, S.lp(S.burst(.05, .008), 1400), .8); S.add(o, clickM(S, 2400, .006), .8, .03); S.add(o, S.modal(.15, 3300, [[1, .3, .03], [2.2, .2, .02]]), .3, .01); return S.norm(o, .7); },
+  lidOpen(S) { const o = S.buf(0.35); S.add(o, clickM(S, 1300, .02), 1); S.add(o, S.modal(.3, 700, [[1, .4, .06], [2.6, .3, .04]]), .5, .01); return S.norm(o, .8); },
+  lidClose(S) { const o = S.buf(0.35); S.add(o, S.lp(S.burst(.1, .02), 700), 1); S.add(o, clickM(S, 1700, .015), .9, .01); S.add(o, S.modal(.3, 600, [[1, .4, .08], [2.4, .3, .05]]), .5, .01); return S.norm(o, .85); },
+  belt(S) { const o = S.buf(0.6); S.add(o, S.grains(.55, 40, { f: 3800, q: 5, tau: .003, decay: .25, spread: .9, gain: .6 }), 1);
+    S.add(o, S.modal(.4, 2700, [[1, .2, .05], [1.6, .15, .04]]), .3, .05); return S.norm(o, .75); },
+  boxOut(S) { const o = S.buf(0.45); S.add(o, scrape(S, .2, 1500), .6); S.add(o, clickM(S, 1400, .012), 1, .15); S.add(o, S.grains(.3, 12, { f: 3500, q: 4, tau: .003, decay: .1, gain: .4 }), 1, .17); return S.norm(o, .8); },
+  boxIn(S) { const o = S.buf(0.45); S.add(o, S.lp(S.burst(.12, .02), 600), 1); S.add(o, clickM(S, 1900, .012), 1, .03); S.add(o, S.grains(.3, 10, { f: 3500, q: 4, tau: .003, decay: .08, gain: .35 }), 1, .04); return S.norm(o, .85); },
+  cylOpen(S) { const o = S.buf(0.4); S.add(o, clickM(S, 2600, .008), 1); S.add(o, scrape(S, .08, 3000, 3), .4, .02);
+    for (let k = 0; k < 4; k++) S.add(o, clickM(S, 3800 + k * 120, .003), .35, .08 + k * .035); return S.norm(o, .75); },
+  cylEject(S) { const o = S.buf(0.8); for (let k = 0; k < 6; k++) { const t = .02 + S.rng() * .08; S.add(o, S.modal(.4, 3100 + S.rng() * 600, [[1, .5, .07], [1.5, .3, .05], [2.3, .25, .03]]), .5, t); S.add(o, S.modal(.3, 3000 + S.rng() * 600, [[1, .3, .05], [2.1, .2, .03]]), .25, t + .2 + S.rng() * .15); } return S.norm(o, .7); },
+  cylClose(S) { const o = S.buf(0.35); S.add(o, S.lp(S.burst(.06, .01), 1200), .8); S.add(o, clickM(S, 2200, .012), 1, .005);
+    for (let k = 0; k < 3; k++) S.add(o, clickM(S, 3500, .003), .3, .06 + k * .03); return S.norm(o, .8); },
+};

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Synth, WEAPON_SOUND, weaponProfile, gunshot, IMPACT, FOOT, footstep, shell, impulseResponse } from './AudioSynth.js';
+import { Synth, WEAPON_SOUND, weaponProfile, gunshot, IMPACT, FOOT, footstep, shell, impulseResponse, FOLEY } from './AudioSynth.js';
 import { makeRng } from '../core/rng.js';
 
 // Fully synthesized WebAudio engine. Every buffer is generated in JS at unlock(); no audio files.
@@ -27,6 +27,8 @@ export class AudioEngine {
     const on = (ev, fn) => game.events.on(ev, (e) => { if (this.ready) fn(e ?? {}); });
     on('weapon:fire', (e) => this.onFire(e));
     on('weapon:reload', (e) => this.onReload(e));
+    on('weapon:pump', () => this.play2D('fol_pump', { cat: 'foley', gain: 0.7, send: 0.1 }));
+    on('weapon:bolt', (e) => this.play2D(weaponProfile(e.weaponId) === 'sniper' ? 'fol_boltHeavy' : 'bolt', { cat: 'foley', gain: 0.7, send: 0.1 }));
     on('weapon:dryfire', () => this.play2D('dry', { cat: 'foley', gain: 0.5 }));
     on('weapon:switch', () => this.play2D('switch', { cat: 'foley', gain: 0.5 }));
     on('weapon:ads', (e) => this.play2D('ads', { cat: 'foley', gain: e.on === false ? 0.18 : 0.28, rate: e.on === false ? 1.15 : 1 }));
@@ -130,6 +132,7 @@ export class AudioEngine {
     for (const k of Object.keys(FOOT)) for (let i = 0; i < VARIANTS; i++) { put(`foot_${k}${i}`, footstep(S, FOOT[k])); yield; }
     for (const k of ['hard', 'soft', 'metal']) for (let i = 0; i < 3; i++) put(`shell_${k}${i}`, shell(S, k === 'soft' ? 'dirt' : k === 'metal' ? 'metal' : 'concrete'));
     yield;
+    for (const k of Object.keys(FOLEY)) { put(`fol_${k}`, FOLEY[k](S)); yield; }
     // whiz/crack: supersonic N-wave snap + doppler whoosh
     for (let i = 0; i < 3; i++) {
       const o = S.buf(0.35);
@@ -260,7 +263,8 @@ export class AudioEngine {
     const prof = weaponProfile(e.weaponId);
     const name = e.suppressed ? this.pick(`gunS_${prof}`, 2) : this.pick(`gun_${prof}`, VARIANTS);
     if (e.ownerTag === 'player') {
-      this.play2D(name, { cat: 'gun', gain: e.suppressed ? 0.5 : 0.9, rate: 0.98 + this.rng() * 0.05, send: e.suppressed ? 0.15 : 0.55 });
+      const send = e.suppressed ? 0.15 : prof === 'sniper' ? 1.0 : prof === 'shotgun' || prof === 'revolver' ? 0.75 : 0.55;
+      this.play2D(name, { cat: 'gun', gain: e.suppressed ? 0.5 : 0.9, rate: 0.98 + this.rng() * 0.05, send });
     } else if (e.pos) {
       // enemy shots: delayed by speed of sound for distant shooters, more reverb, occlusion-aware
       const d = e.pos.distanceTo(this.game.camera.position);
@@ -269,8 +273,21 @@ export class AudioEngine {
   }
   onReload(e) {
     if (e.ownerTag && e.ownerTag !== 'player') return;
-    const m = { magout: 'magout', magin: 'magin', bolt: 'bolt', start: 'cloth', end: null, cancel: null }[e.stage];
-    if (m) this.play2D(m, { cat: 'foley', gain: m === 'cloth' ? 0.25 : 0.6, send: 0.08 });
+    const prof = weaponProfile(e.weaponId), st = String(e.stage ?? '').toLowerCase();
+    let m = null;
+    if (st === 'start') m = 'cloth';
+    else if (st === 'end' || st === 'cancel') m = null;
+    else if (/pump|rack/.test(st)) m = 'fol_pump';
+    else if (/shell|insert|load/.test(st)) m = 'fol_shellIn';
+    else if (/bolt|charg/.test(st)) m = prof === 'sniper' ? 'fol_boltHeavy' : prof === 'shotgun' ? 'fol_pump' : 'bolt';
+    else if (/lid|cover/.test(st)) m = /close|shut/.test(st) ? 'fol_lidClose' : 'fol_lidOpen';
+    else if (/belt/.test(st)) m = 'fol_belt';
+    else if (/cyl|swing/.test(st)) m = /close|shut|in/.test(st) ? 'fol_cylClose' : 'fol_cylOpen';
+    else if (/eject|dump/.test(st)) m = prof === 'revolver' ? 'fol_cylEject' : 'magout';
+    else if (/out/.test(st)) m = prof === 'lmg' ? 'fol_boxOut' : prof === 'revolver' ? 'fol_cylOpen' : prof === 'shotgun' ? 'fol_shellIn' : 'magout';
+    else if (/in/.test(st)) m = prof === 'lmg' ? 'fol_boxIn' : prof === 'revolver' ? 'fol_cylClose' : prof === 'shotgun' ? 'fol_shellIn' : 'magin';
+    if (m) this.play2D(m, { cat: 'foley', gain: m === 'cloth' ? 0.25 : 0.62, send: 0.08 });
+    if (prof === 'lmg' && /in/.test(st)) this.play2D('fol_belt', { cat: 'foley', gain: 0.45, send: 0.05, delay: 0.12 });
   }
   onImpact(e) {
     if (!e.point) return;

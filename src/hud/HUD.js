@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import './hud.css';
+import { Loadout } from './Loadout.js';
 
 // DOM/CSS HUD: crosshair (bloom-driven), hitmarkers, ammo, health/armor, damage direction arcs, low-health
 // vignette + desaturation, killfeed, score/wave, compass, prompts, score popups, death screen.
@@ -13,6 +14,13 @@ export class HUD {
     this.game = game;
     this.root = document.getElementById('hud') ?? Object.assign(document.body.appendChild(document.createElement('div')), { id: 'hud' });
     this.root.innerHTML = `
+      <div class="h-layer h-scope"><div class="sc-move"><svg viewBox="-100 -100 200 200" preserveAspectRatio="xMidYMid meet">
+        <defs><radialGradient id="scv" r="0.5"><stop offset="0.86" stop-color="#000" stop-opacity="0"/><stop offset="0.985" stop-color="#000" stop-opacity="0.85"/><stop offset="1" stop-color="#000"/></radialGradient></defs>
+        <circle r="99.5" fill="url(#scv)"/>
+        <g stroke="#0b0b0b" fill="none"><line x1="-99" y1="0" x2="-14" y2="0" stroke-width="2.2"/><line x1="14" y1="0" x2="99" y2="0" stroke-width="2.2"/><line x1="0" y1="14" x2="0" y2="99" stroke-width="2.2"/><line x1="0" y1="-99" x2="0" y2="-14" stroke-width="1"/>
+          <line x1="-14" y1="0" x2="14" y2="0" stroke-width="0.35"/><line x1="0" y1="-14" x2="0" y2="14" stroke-width="0.35"/></g>
+        <g fill="#0b0b0b">${[-12, -9, -6, -3, 3, 6, 9, 12].map((v) => `<circle cx="${v}" cy="0" r="0.55"/><circle cx="0" cy="${v}" r="0.55"/>`).join('')}</g>
+        <circle r="0.7" fill="#ff3020"/></svg><div class="sc-mask"></div></div><div class="sc-breath"><span>HOLD <b>SHIFT</b> · STEADY AIM</span><i><b></b></i></div></div>
       <div class="h-layer h-desat"></div>
       <div class="h-layer h-vignette"></div>
       <div class="h-layer h-hitflash"></div>
@@ -27,8 +35,8 @@ export class HUD {
       <div class="h-pops"></div>
       <div class="h-prompt"></div>
       <div class="h-health"><div class="lbl"><span>HEALTH</span><b class="hp">100</b></div><div class="plates"></div><div class="track"><div class="lag"></div><div class="fill"></div><div class="ticks"></div></div></div>
-      <div class="h-ammo"><div><span class="wname">—</span><span class="wmode">AUTO</span></div><div class="row"><span class="mag">30</span><span class="res">210</span></div><div class="pips"></div><div class="bar"></div></div>
-      <div class="h-layer h-dead"><div class="t">K.I.A.</div><div class="s">REDEPLOYING…</div></div>`;
+      <div class="h-ammo"><img class="wicon" alt=""><div><span class="wname">—</span><span class="wmode">AUTO</span></div><div class="row"><span class="mag">30</span><span class="res">210</span></div><div class="pips"></div><div class="bar"></div></div>
+      <div class="h-layer h-dead"><div class="t">K.I.A.</div><div class="s">REDEPLOYING…</div><div class="s lo-hint">PRESS <b>B</b> TO CHANGE LOADOUT</div></div>`;
     const q = (s) => this.root.querySelector(s);
     this.el = {
       desat: q('.h-desat'), vig: q('.h-vignette'), hitflash: q('.h-hitflash'), dmgs: q('.h-dmgs'), strip: q('.h-compass .strip'), heading: q('.h-heading'),
@@ -36,6 +44,7 @@ export class HUD {
       banner: q('.h-banner'), bannerV: q('.h-banner .v'), bannerS: q('.h-banner .s'),
       feed: q('.h-feed'), cross: q('.h-cross'), crossI: [...this.root.querySelectorAll('.h-cross i')], hit: q('.h-hit'), pops: q('.h-pops'),
       prompt: q('.h-prompt'), health: q('.h-health'), hp: q('.h-health .hp'), plates: q('.h-health .plates'), fill: q('.h-health .fill'), lag: q('.h-health .lag'),
+      scope: q('.h-scope'), scMove: q('.h-scope .sc-move'), scBreath: q('.h-scope .sc-breath'), scBar: q('.h-scope .sc-breath i b'), wicon: q('.h-ammo .wicon'),
       ammo: q('.h-ammo'), wname: q('.h-ammo .wname'), wmode: q('.h-ammo .wmode'), mag: q('.h-ammo .mag'), res: q('.h-ammo .res'), pips: q('.h-ammo .pips'),
     };
     this._buildCompass();
@@ -52,7 +61,9 @@ export class HUD {
     this.lagHealth = 100;
     this.lastDamageT = -99;
 
+    this.loadout = new Loadout(game);
     const ev = game.events;
+    ev.on('loadout:thumbs', () => { this.c.wicon = null; });
     ev.on('hit:confirm', (e) => this.onHit(e));
     ev.on('player:damaged', (e) => this.onDamaged(e));
     ev.on('enemy:died', (e) => this.onKill(e));
@@ -130,6 +141,18 @@ export class HUD {
   update(dt) {
     const g = this.game, w = g.weapons, p = g.player, el = this.el;
     const t = g.time;
+    // ---- loadout key (B): release the pointer -> game pauses and the overlay (with the picker) shows
+    if (g.input.wasPressed('KeyB') && !g.headless) { this.loadout.refresh(); g.input.unlock?.(); }
+    // ---- sniper scope
+    const scoped = !!w?.scoped;
+    this._set('scope', el.scope, 'class', 'h-layer h-scope' + (scoped ? ' on' : ''));
+    if (scoped) {
+      const Hs = g.renderer.domElement.clientHeight || innerHeight;
+      const k = (Hs / 2) / Math.tan((g.camera.fov * Math.PI) / 360);
+      el.scMove.style.transform = `translate(${(w.scopeSway.x * k).toFixed(1)}px, ${(-w.scopeSway.y * k).toFixed(1)}px)`;
+      this._set('scb', el.scBar, 'transform', `scaleX(${w.breath.toFixed(2)})`);
+      this._set('scbc', el.scBreath, 'class', 'sc-breath' + (w.holdingBreath ? ' hold' : '') + (w._breathLock > 0 ? ' out' : ''));
+    }
     // ---- crosshair
     const H = g.renderer.domElement.clientHeight || innerHeight;
     const fov = (g.camera.fov * Math.PI) / 180;
@@ -211,9 +234,11 @@ export class HUD {
       const pk = `${d.id}:${ammo}`;
       if (this.c.pips !== pk) {
         this.c.pips = pk;
-        let s = ''; for (let i = 0; i < d.mag; i++) s += i < ammo ? '<i></i>' : '<i class="e"></i>';
-        el.pips.innerHTML = s;
+        if (d.mag > 40) el.pips.innerHTML = `<div class="belt"><b style="width:${(100 * ammo / d.mag).toFixed(1)}%"></b></div>`;
+        else { let s = ''; for (let i = 0; i < d.mag; i++) s += i < ammo ? '<i></i>' : '<i class="e"></i>'; el.pips.innerHTML = s; }
       }
+      const th = this.loadout.thumbs[d.id];
+      if (this.c.wicon !== d.id + !!th) { this.c.wicon = d.id + !!th; if (th) { el.wicon.src = th; el.wicon.style.display = ''; } else el.wicon.style.display = 'none'; }
       // prompts
       let prompt = '', warn = false;
       if (w.state === 'reload') prompt = '';

@@ -7,7 +7,8 @@ Hold a 120 m golden-hour souk street against waves of squad-based AI.
 | | |
 |---|---|
 | ![Firefight in the street](docs/screenshots/combat.jpg) | ![Kill through the holo sight](docs/screenshots/ads_kill.jpg) |
-| ![Spawn view down the market street](docs/screenshots/spawn.jpg) | ![Rifle reload](docs/screenshots/reload.jpg) |
+| ![Spawn view down the market street (ultra)](docs/screenshots/spawn.jpg) | ![Loadout picker](docs/screenshots/loadout.jpg) |
+| ![Sniper scope](docs/screenshots/sniper.jpg) | ![Soldiers](docs/screenshots/soldiers.jpg) |
 
 ## Build & run
 
@@ -31,12 +32,31 @@ Requires Node 18+ and a WebGL2 browser. Click **CLICK TO DEPLOY** to capture the
 | Left mouse | Fire |
 | Right mouse (hold) | Aim down sights |
 | R | Reload (tactical 2.05 s, empty 2.65 s with bolt release) |
-| 1 / 2 / mouse wheel | Rifle (KESTREL AR-9) / pistol (WARDEN P-12) |
+| 1 / 2 / mouse wheel | Primary / secondary weapon |
+| B | Open the loadout picker (also on the death screen) |
+| Shift while scoped | Hold breath (sniper) |
 
 Health regenerates after ~4 s without taking damage. When you die you respawn and the current wave restarts.
 
+### Weapons & loadout
+
+Pick a primary and a secondary on the start screen, or press **B** in game. The choice is saved in your browser.
+A new choice applies at once before the first wave, between waves or while dead. Mid-wave, it applies on the next respawn.
+
+| Weapon | Class | Notes |
+|---|---|---|
+| KESTREL AR-9 | Assault rifle | 750 RPM, 30 rounds, holo sight |
+| VESPER SMG-9 | Submachine gun | 900 RPM, 32 rounds, fast aim, steep damage falloff |
+| BRAMBLE 12 | Pump shotgun | 9 pellets, shell-by-shell reload that firing can interrupt |
+| MARROW .338 LR | Bolt-action sniper | 5 rounds, one body shot kills, 6x scope with hold-breath steadying |
+| BRUTUS LMG-7 | Light machine gun | 100-round belt, heavy recoil, long box swap |
+| WARDEN P-12 | Pistol | Semi-auto, 12 rounds |
+| RAVEN .44 MAG | Revolver | 6 rounds, swing-out cylinder with speedloader |
+
+Each gun has its own procedural model, recoil pattern, reload animation and synthesized gunshot.
+
 ### URL options
-`?quality=low|medium|high` · `?perf=1` (FPS / draw-call overlay) · `?adaptive=0` (lock quality) · `?difficulty=easy|normal|hard`
+`?quality=low|medium|high|ultra` · `?perf=1` (FPS / draw-call overlay) · `?adaptive=0` (lock quality) · `?difficulty=easy|normal|hard`
 · `?god` · `?noai` · `?nowaves` · `?aidebug=1` (nav grid, paths, cover, AI states) · `?seed=N` · `?vol=0..1` · `?nopost`
 · `?cam=x,y,z,yawDeg,pitchDeg` (spectate position, used by the render harness).
 
@@ -81,11 +101,12 @@ numbers above are the budget proxies.
 
 | Preset | Draw calls | Post-processing |
 |---|---|---|
+| Ultra (default on capable GPUs) | ~244 | 2048² textures, 4096 shadow map, full-res AO, sun shafts, eye adaptation, extra facade and ground detail, denser soldiers |
 | High | ~218–225 | Half-res AO, bloom, grade, SMAA |
 | Medium | ~214 | No AO, FXAA |
 | Low | ~205 | Grade only, textures baked at 0.5× |
 
-Quality steps down automatically when frame time stays high.
+Quality steps down automatically when frame time stays high. Ultra costs about +300 MB of GPU texture memory. Its JS frame time measured about 3.9 ms on the shared 2-core build machine, over the 3 ms target, so adaptive quality drops to high on weaker machines.
 
 Trade-offs made for frame rate:
 - **One shadow-casting sun**, with a 2048² map that follows the player and snaps to texels. Shadows cover about 72 m; fog hides the cut-off. Interior bulbs cast no shadows.

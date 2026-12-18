@@ -112,4 +112,16 @@ export default async function ({ open, assert, log }) {
   assert(res.mapCalls <= 180, 'map draw calls ' + res.mapCalls + ' > 180');
   assert(res.mapTris <= 800000, 'map tris ' + res.mapTris + ' > 800k');
   await page.close();
+  // ULTRA tier budget (extra set dressing)
+  const pu = await open('noai&quality=ultra&cam=0,0,55,0,-2');
+  const u = await pu.evaluate(() => {
+    const g = window.__game, w = g.world; window.__step(1, 1 / 60, false);
+    for (const c of g.scene.children) if (c !== w.root && !c.isLight && c !== g.camera) c.visible = false;
+    g.camera.children.forEach((c) => (c.visible = false)); w.update(0);
+    g.renderer.info.reset(); g.renderer.shadowMap.needsUpdate = true; g.renderer.render(g.scene, g.camera);
+    return { ultra: w.stats.ultra, calls: g.renderer.info.render.calls, tris: g.renderer.info.render.triangles, cover: w.coverPoints.length };
+  });
+  log('ultra', JSON.stringify(u));
+  assert(u.ultra && u.calls <= 260 && u.tris <= 1600000, 'ultra budget ' + JSON.stringify(u));
+  await pu.close();
 }

@@ -36,8 +36,9 @@ export class Humanoid {
       inverses.push(new THREE.Matrix4().makeTranslation(-REST[i].x, -REST[i].y, -REST[i].z));
     }
     this.skeleton = new THREE.Skeleton(this.bones, inverses);
-    const geo = soldierGeometry(this.variant);
-    const mat = soldierMaterial(game, this.variant % 3);
+    const ultra = game.perf?.quality === 'ultra';
+    const geo = soldierGeometry(this.variant, ultra);
+    const mat = soldierMaterial(game, this.variant % 3, ultra);
     this.meshes = [];
     for (const [g, name] of [[geo.lod0, 'lod0'], [geo.lod1, 'lod1']]) {
       const m = new THREE.SkinnedMesh(g, mat);

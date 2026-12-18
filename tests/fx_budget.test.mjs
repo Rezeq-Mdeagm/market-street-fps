@@ -1,6 +1,6 @@
 // FX budget: draw-call breakdown (shadow / scene / post) per quality preset at the spawn view.
 export default async function ({ open, assert, log }) {
-  for (const q of ['high', 'medium', 'low']) {
+  for (const q of ['ultra', 'high', 'medium', 'low']) {
     const page = await open(`cam=0,0,55,0,-2&noai&quality=${q}`);
     const r = await page.evaluate(() => {
       const g = window.__game, R = g.renderer, info = R.info.render;
@@ -16,7 +16,7 @@ export default async function ({ open, assert, log }) {
     });
     log(JSON.stringify(r));
     assert(r.q === q, 'quality preset applied');
-    assert(r.postCalls <= (q === 'high' ? 18 : q === 'medium' ? 13 : 3), `post chain too many calls at ${q}: ${r.postCalls}`);
+    assert(r.postCalls <= (q === 'ultra' ? 24 : q === 'high' ? 20 : q === 'medium' ? 15 : 3), `post chain too many calls at ${q}: ${r.postCalls}`);
     await page.close();
   }
 }

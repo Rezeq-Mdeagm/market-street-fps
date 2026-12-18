@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { grainTextures, reticleTexture, flashTextures, finishAlbedo } from './textures.js';
+import { GUNS } from './guns.js';
 
 // Procedural weapon models. Gun space: metres, bore axis on y = 0, forward = −Z, x = right, origin near the trigger.
 // createWeaponModel(game, id, { lod: 'view' | 'world' }) -> Group with userData:
@@ -26,11 +27,11 @@ export function roundedShape(pts, r = 0.002, shape = new THREE.Shape()) {
   shape.closePath();
   return shape;
 }
-function holePath(pts, r = 0.0015) { return roundedShape(pts, r, new THREE.Path()); }
-function rectPts(z0, y0, z1, y1) { return [[z0, y0], [z1, y0], [z1, y1], [z0, y1]]; }
+export function holePath(pts, r = 0.0015) { return roundedShape(pts, r, new THREE.Path()); }
+export function rectPts(z0, y0, z1, y1) { return [[z0, y0], [z1, y0], [z1, y1], [z0, y1]]; }
 
 /** Extrude a side profile (z,y) across X, centred, total width w, bevelled. */
-function side(shape, w, bevel = 0.0015, curveSegments = 6, bevelSegments = 2) {
+export function side(shape, w, bevel = 0.0015, curveSegments = 6, bevelSegments = 2) {
   const bt = Math.min(bevel, w * 0.3);
   const g = new THREE.ExtrudeGeometry(shape, {
     depth: Math.max(0.0001, w - 2 * bt), bevelEnabled: bevel > 0, bevelThickness: bt, bevelSize: bt, bevelOffset: -bt,
@@ -42,29 +43,29 @@ function side(shape, w, bevel = 0.0015, curveSegments = 6, bevelSegments = 2) {
   return g;
 }
 /** Extrude an XY cross-section along −Z from z0 to z1 (z0 > z1). */
-function along(shape, z0, z1, bevel = 0.001, curveSegments = 6) {
+export function along(shape, z0, z1, bevel = 0.001, curveSegments = 6) {
   const L = z0 - z1, bt = Math.min(bevel, L * 0.3);
   const g = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.0001, L - 2 * bt), bevelEnabled: bevel > 0, bevelThickness: bt, bevelSize: bt, bevelOffset: -bt, bevelSegments: 2, curveSegments });
   g.translate(0, 0, z1 + bt);
   return g;
 }
-function rrect(w, h, r, cx = 0, cy = 0) {
+export function rrect(w, h, r, cx = 0, cy = 0) {
   return roundedShape([[cx - w / 2, cy - h / 2], [cx + w / 2, cy - h / 2], [cx + w / 2, cy + h / 2], [cx - w / 2, cy + h / 2]], r);
 }
-function cyl(r0, r1, z0, z1, seg = 16, open = false) {
+export function cyl(r0, r1, z0, z1, seg = 16, open = false) {
   const g = new THREE.CylinderGeometry(r1, r0, Math.abs(z0 - z1), seg, 1, open);
   g.rotateX(-Math.PI / 2); // +Y -> −Z
   g.translate(0, 0, (z0 + z1) / 2);
   return g;
 }
-function rbox(w, h, d, r, x = 0, y = 0, z = 0, seg = 2) {
+export function rbox(w, h, d, r, x = 0, y = 0, z = 0, seg = 2) {
   const g = new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
   g.translate(x, y, z); return g;
 }
-function box(w, h, d, x = 0, y = 0, z = 0) { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; }
+export function box(w, h, d, x = 0, y = 0, z = 0) { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; }
 
 /** Collects geometries per material key, merges to one mesh each. */
-class Builder {
+export class Builder {
   constructor() { this.parts = new Map(); }
   add(key, geo, matrix) {
     let g = geo.index ? geo.toNonIndexed() : geo;
@@ -135,6 +136,9 @@ export function weaponMaterials() {
     dark: std({ color: 0x070707, metalness: 0.2, roughness: 0.8 }),
     rubber: std({ color: 0x141414, metalness: 0, roughness: 0.95, normalMap: rep(stip.normal, 10), normalScale: new THREE.Vector2(0.5, 0.5) }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0xb8f0e4, metalness: 0.0, roughness: 0.02, transparent: true, opacity: 0.045, depthWrite: false, envMapIntensity: 2.5, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    wood: std({ color: 0x5a3a22, map: rep(finishAlbedo('cerakote'), 6), metalness: 0, roughness: 0.6, vertexColors: true, roughnessMap: rep(poly.rough, 8), normalMap: rep(stip.normal, 6), normalScale: new THREE.Vector2(0.25, 0.25) }),
+    brass: std({ color: 0xb48a46, metalness: 0.85, roughness: 0.35 }),
+    shellRed: std({ color: 0x8a1c16, metalness: 0.0, roughness: 0.55 }),
     glow: new THREE.MeshBasicMaterial({ color: new THREE.Color(0.35, 2.4, 0.6), toneMapped: true }),
     glowOrange: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.0, 0.2), toneMapped: true }),
   };
@@ -147,7 +151,7 @@ export function setWeaponEnv(env) {
 }
 
 // ------------------------------------------------------------------ rail (picatinny)
-function rail(b, key, z0, z1, y, w = 0.021) {
+export function rail(b, key, z0, z1, y, w = 0.021) {
   b.add(key, rbox(w, 0.0055, z0 - z1, 0.0012, 0, y + 0.00275, (z0 + z1) / 2, 1));
   for (let z = z0 - 0.005; z > z1 + 0.003; z -= 0.01) b.add(key, box(w + 0.0016, 0.0032, 0.0052, 0, y + 0.0055 + 0.0016, z - 0.0026));
 }
@@ -369,19 +373,35 @@ function buildFlash(scale = 1) {
 }
 
 // ------------------------------------------------------------------ public factory
-const WORLD_COLORS = { cerakote: 0x3a3a38, receiver: 0x2a2b2d, steel: 0x1d1e20, bright: 0x777570, polymer: 0x1c1d1e, tan: 0x4a4034, stipple: 0x1e1f20, stippleTan: 0x3e3529, dark: 0x080808, rubber: 0x141414, glow: 0x55ff77, glowOrange: 0xff8800 };
+const WORLD_COLORS = { wood: 0x4a2f1c, brass: 0xa07a3a, shellRed: 0x7a1a14, cerakote: 0x3a3a38, receiver: 0x2a2b2d, steel: 0x1d1e20, bright: 0x777570, polymer: 0x1c1d1e, tan: 0x4a4034, stipple: 0x1e1f20, stippleTan: 0x3e3529, dark: 0x080808, rubber: 0x141414, glow: 0x55ff77, glowOrange: 0xff8800 };
 const worldCache = new Map();
 let worldMat = null;
 
+function arBolt(b) {
+  b.add('bright', rbox(0.003, 0.014, 0.04, 0.0012, 0.0182, 0.008, 0.016, 1));
+  b.add('dark', box(0.0035, 0.004, 0.012, 0.0186, 0.008, 0.02));
+}
+const LEGACY = {
+  ar: { body: buildAR, mag: buildARMag, moving: arBolt, flash: 1.0 },
+  pistol: { body: buildPistol, mag: buildPistolMag, moving: buildPistolSlide, flash: 0.75 },
+};
+const specOf = (id) => GUNS[id] ?? LEGACY[id] ?? LEGACY.ar;
+function opticOf(id, info) {
+  if (info.optic) return info.optic;
+  if (id === 'pistol') return { type: 'iron', sight: info.sight };
+  return { type: 'holo', sight: info.sight, reticle: 0.0115, glass: [[0, 0.0765, -0.097, 0.042, 0.038], [0, 0.0765, -0.035, 0.042, 0.038]] };
+}
+
 export function createWeaponModel(game, id = 'ar', { lod = 'world' } = {}) {
-  const isAR = id !== 'pistol';
+  const spec = specOf(id);
   if (lod === 'world') {
     let entry = worldCache.get(id);
     if (!entry) {
       const b = new Builder();
-      const info = isAR ? buildAR(b, 'world') : buildPistol(b, 'world');
-      if (isAR) { const mb = new Builder(); buildARMag(mb); for (const [k, l] of mb.parts) for (const g of l) b.add(k, g, new THREE.Matrix4().makeTranslation(0, -0.06, -0.094)); }
-      else { buildPistolSlide(b); }
+      const info = spec.body(b, 'world');
+      if (!spec.magHidden) { const mb = new Builder(); spec.mag(mb); for (const [k, l] of mb.parts) for (const g of l) b.add(k, g, new THREE.Matrix4().makeTranslation(info.magWell.x, info.magWell.y, info.magWell.z)); }
+      { const mb = new Builder(); spec.moving(mb); const mp = spec.movingPos ?? [0, 0, 0]; for (const [k, l] of mb.parts) for (const g of l) b.add(k, g, new THREE.Matrix4().makeTranslation(...mp)); }
+      if (spec.cylinder) b.add('receiver', cyl(0.021, 0.021, -0.005, -0.069, 12), new THREE.Matrix4().makeTranslation(0, -0.014, 0));
       const geo = b.flatten(WORLD_COLORS);
       geo.computeBoundingSphere();
       entry = { geo, muzzleZ: info.muzzle.position.z };
@@ -400,44 +420,47 @@ export function createWeaponModel(game, id = 'ar', { lod = 'world' } = {}) {
   const mats = weaponMaterials();
   const root = new THREE.Group(); root.name = `weapon-view-${id}`;
   const b = new Builder();
-  const info = isAR ? buildAR(b, 'view') : buildPistol(b, 'view');
+  const info = spec.body(b, 'view');
   root.add(b.build(mats));
-  // magazine (animated)
+  const optic = opticOf(id, info);
+  // magazine / shell / speedloader (animated)
   const mag = new THREE.Group(); mag.name = 'mag';
-  const mb = new Builder(); if (isAR) buildARMag(mb); else buildPistolMag(mb);
+  const mb = new Builder(); spec.mag(mb);
   mag.add(mb.build(mats));
   mag.position.copy(info.magWell);
+  mag.visible = !spec.magHidden;
   root.add(mag);
-  // bolt / slide (animated)
-  let bolt, slide = null;
-  if (isAR) {
-    const bb = new Builder();
-    bb.add('bright', rbox(0.003, 0.014, 0.04, 0.0012, 0.0182, 0.008, 0.016, 1));
-    bb.add('dark', box(0.0035, 0.004, 0.012, 0.0186, 0.008, 0.02));
-    bolt = bb.build(mats); root.add(bolt);
-    // reticle + glass
-    const ret = new THREE.Mesh(new THREE.PlaneGeometry(0.0115, 0.0115), new THREE.MeshBasicMaterial({
+  // moving part: bolt carrier / slide / pump / bolt handle / hammer
+  const mvb = new Builder(); spec.moving(mvb);
+  const moving = new THREE.Group(); moving.add(mvb.build(mats)); moving.position.set(...(spec.movingPos ?? [0, 0, 0]));
+  moving.userData.base = moving.position.clone();
+  root.add(moving);
+  const cylPivot = spec.cylinder ? spec.cylinder(mats, Builder) : null;
+  if (cylPivot) root.add(cylPivot);
+  // optics
+  if (optic.type === 'holo' || optic.type === 'dot') {
+    const ret = new THREE.Mesh(new THREE.PlaneGeometry(optic.reticle, optic.reticle), new THREE.MeshBasicMaterial({
       map: reticleTexture(), color: new THREE.Color(2.2, 0.55, 0.4), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-    ret.position.copy(info.sight); ret.renderOrder = 21; ret.name = 'reticle';
-    root.add(ret);
-    const glassF = new THREE.Mesh(new THREE.PlaneGeometry(0.042, 0.038), mats.glass); glassF.position.set(0, 0.0765, -0.097); glassF.renderOrder = 19; root.add(glassF);
-    const glassR = new THREE.Mesh(new THREE.PlaneGeometry(0.042, 0.038), mats.glass); glassR.position.set(0, 0.0765, -0.035); glassR.renderOrder = 19; root.add(glassR);
-    root.userData.reticle = ret;
-  } else {
-    const sb = new Builder(); buildPistolSlide(sb);
-    slide = sb.build(mats); root.add(slide); bolt = slide;
+    ret.position.copy(optic.sight); ret.renderOrder = 21; ret.name = 'reticle';
+    root.add(ret); root.userData.reticle = ret;
+  }
+  for (const [x, y, z, w, h, shape] of optic.glass ?? []) {
+    const geo = shape === 'circle' ? new THREE.CircleGeometry(w / 2, 24) : new THREE.PlaneGeometry(w, h);
+    const gm = new THREE.Mesh(geo, mats.glass); gm.position.set(x, y, z); gm.renderOrder = 19; root.add(gm);
   }
   const muzzle = info.muzzle; root.add(muzzle);
-  const flash = buildFlash(isAR ? 1.0 : 0.75); flash.position.copy(muzzle.position); root.add(flash);
+  const flash = buildFlash(spec.flash ?? 1); flash.position.copy(muzzle.position); root.add(flash);
   const port = new THREE.Object3D(); port.position.copy(info.port); root.add(port);
   const mkAnchor = (a) => {
     const o = new THREE.Object3D(); o.position.set(...a.pos);
     if (a.basis) o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(...a.basis.map((v) => new THREE.Vector3(...v))));
     else o.rotation.set(...a.rot);
-    root.add(o); return o;
+    if (a.parent === 'pump') { o.position.sub(moving.position); moving.add(o); } else root.add(o);
+    return o;
   };
   root.userData = {
-    ...root.userData, id, muzzle, mag, bolt, slide, flash, port, sight: info.sight.clone(), magWell: info.magWell.clone(),
+    ...root.userData, id, muzzle, mag, bolt: moving, slide: id === 'pistol' ? moving : null, cyl: cylPivot, flash, port, optic,
+    sight: optic.sight.clone(), magWell: info.magWell.clone(),
     gripR: mkAnchor(info.gripR), gripL: mkAnchor(info.gripL), handR: info.handR, handL: info.handL, pouch: new THREE.Vector3(...info.pouch), boltHand: new THREE.Vector3(...info.boltHand), boltShift: new THREE.Vector3(...(info.boltShift ?? [0, 0.02, -0.08])),
   };
   root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });

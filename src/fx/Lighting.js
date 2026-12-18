@@ -127,7 +127,7 @@ export class Lighting {
     // --- sun
     const sun = new THREE.DirectionalLight(SUN_COLOR, SUN_INTENSITY);
     sun.castShadow = true;
-    const ss = this.quality === 'low' ? 1024 : 2048;
+    const ss = this.quality === 'low' ? 1024 : this.quality === 'ultra' ? 4096 : 2048;
     sun.shadow.mapSize.set(ss, ss);
     this.shadowHalf = 36;                               // half-extent of the ortho shadow box (m)
     const sc = sun.shadow.camera;
@@ -135,7 +135,7 @@ export class Lighting {
     sc.near = 1; sc.far = 220; sc.updateProjectionMatrix();
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.035;
-    sun.shadow.radius = this.quality === 'low' ? 1 : 2.2;
+    sun.shadow.radius = this.quality === 'low' ? 1 : this.quality === 'ultra' ? 2.6 : 2.2;   // in texels: ultra is crisper in metres
     scene.add(sun); scene.add(sun.target);
     this.sun = sun;
     this._center = new THREE.Vector3();
@@ -256,10 +256,10 @@ export class Lighting {
 
   setQuality(q) {
     this.quality = q;
-    const ss = q === 'low' ? 1024 : 2048;
+    const ss = q === 'low' ? 1024 : q === 'ultra' ? 4096 : 2048;
     const sh = this.sun.shadow;
     if (sh.mapSize.x !== ss) { sh.mapSize.set(ss, ss); sh.map?.dispose(); sh.map = null; }
-    sh.radius = q === 'low' ? 1 : 2.2;
+    sh.radius = q === 'low' ? 1 : q === 'ultra' ? 2.6 : 2.2;
   }
 
   update(dt) {

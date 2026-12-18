@@ -10,6 +10,7 @@ const SURFACE = { asphalt: 'asphalt', concrete: 'concrete', sidewalk: 'concrete'
   brick: 'concrete', wood: 'wood', wood_dark: 'wood', metal: 'metal', metal_painted: 'metal', rust: 'metal', glass: 'glass',
   fabric: 'fabric', tile: 'tile', cardboard: 'cardboard', plastic: 'plastic', dirt: 'dirt', rubber: 'fabric', skin: 'flesh',
   cloth_uniform: 'fabric', gear: 'fabric' };
+const HERO = new Set(['asphalt', 'plaster', 'plaster_painted', 'brick', 'sidewalk']);
 // Generators whose texture actually changes with opts.variant (others share one bake).
 const VARIANT_GENS = { metal_painted: 2, rust: 2, fabric: 2, tile: 2, cloth_uniform: 3 };
 // Default tint (sRGB hex) for tintable (mask) materials when opts.color is not given.
@@ -96,6 +97,12 @@ const FRAG_MAP = /* glsl */`
     fxAlb *= 1.0 - 0.45 * oil;
     fxWet = oil * 0.4 + trk * 0.12 + (fxR.g - 0.5) * 0.15;
   }
+  // wet / oily patches on upward-facing ground: darker albedo, near-mirror roughness -> reflects sky/IBL
+  float fxUp = smoothstep(0.75, 0.95, fxNW.y) * step(0.3, uFxGrime) * step(vFxW.y, 0.4);
+  vec4 fxP = texture2D(uFxMacro, vFxW.xz * (1.0 / 17.0) + 0.43);
+  float fxPud = smoothstep(0.66, 0.70, fxP.r * 0.7 + fxM2.b * 0.3) * fxUp;
+  fxAlb *= 1.0 - 0.35 * fxPud;
+  fxWet = max(fxWet, fxPud * 0.85);
   diffuseColor.rgb *= fxAlb;
 `;
 const FRAG_ROUGH = /* glsl */`
@@ -156,6 +163,8 @@ export class Materials {
     const p = game.params;
     // ?texres=0.5 overrides texture resolution scale (useful for very slow software rasterisers)
     const resScale = p?.has?.('texres') ? Number(p.get('texres')) : (q === 'low' ? 0.5 : q === 'medium' ? 0.75 : 1);
+    // ultra: hero surfaces (most screen area) at 2048^2, everything else as high
+    this.heroScale = q === 'ultra' && !p?.has?.('texres') ? 2 : 1;
     this.gen = new TexGen(game.renderer, { resScale, anisotropy: q === 'low' ? 4 : 8, seed: Number(p?.get?.('seed') ?? 1337) });
     this.genLog = [];
     const macro = this._bake('__macro', 0);
@@ -167,7 +176,7 @@ export class Materials {
     const key = name + '#' + variant;
     let t = this.textures.get(key);
     if (!t) {
-      t = this.gen.bake(name, variant);
+      t = this.gen.bake(name, variant, HERO.has(name) ? this.heroScale : 1);
       const rep = 1 / t.size;
       for (const tx of [t.map, t.normalMap, t.ormMap]) tx.repeat.set(rep, rep);
       this.textures.set(key, t);
