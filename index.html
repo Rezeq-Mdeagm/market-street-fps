@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>MARKET STREET — browser FPS</title>
+  <meta name="claude:search" content="A playable first-person shooter in the browser, inspired by modern military shooters. You defend a golden-hour market street against waves of squad-based enemy soldiers using a rifle and pistol, with sprinting, sliding, mantling and aiming down sights. Everything, including textures and sound, is generated procedurally with Three.js and Rapier physics." />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app"></div>
+  <div id="hud"></div>
+  <div id="overlay">
+    <div class="panel">
+      <h1>MARKET STREET</h1>
+      <p class="sub">Hold the street. Survive the waves.</p>
+      <button id="play">CLICK TO DEPLOY</button>
+      <div class="controls">
+        <span><b>WASD</b> move</span><span><b>Shift</b> sprint</span><span><b>Space</b> jump / mantle</span>
+        <span><b>C</b> crouch · slide while sprinting</span><span><b>LMB</b> fire</span><span><b>RMB</b> aim</span>
+        <span><b>R</b> reload</span><span><b>1/2 · wheel</b> switch</span><span><b>Q/E</b> lean</span>
+      </div>
+      <p id="loading">Loading…</p>
+    </div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

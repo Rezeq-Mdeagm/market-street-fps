@@ -1,0 +1,134 @@
+# MARKET STREET — a procedural browser FPS
+
+A playable first-person shooter inspired by modern Call of Duty, built with **Three.js r187**, **Rapier 0.21** physics
+and **Vite**. There are **no external assets**: every mesh, texture, animation and sound is generated in code at startup.
+Hold a 120 m golden-hour souk street against waves of squad-based AI.
+
+| | |
+|---|---|
+| ![Firefight in the street](docs/screenshots/combat.jpg) | ![Kill through the holo sight](docs/screenshots/ads_kill.jpg) |
+| ![Spawn view down the market street](docs/screenshots/spawn.jpg) | ![Rifle reload](docs/screenshots/reload.jpg) |
+
+## Build & run
+
+```bash
+npm install
+npm run dev        # http://127.0.0.1:5173  (hot reload)
+npm run build      # production bundle in dist/
+npm run preview    # serve dist/
+```
+Requires Node 18+ and a WebGL2 browser. Click **CLICK TO DEPLOY** to capture the mouse; **Esc** pauses.
+
+## Controls
+
+| Input | Action |
+|---|---|
+| W A S D | Move |
+| Shift | Sprint (lowers weapon, cancels reload) |
+| Space | Jump. Facing a ledge: vault (≤1.15 m) or mantle (up to 2 m) |
+| C (toggle) / Ctrl (hold) | Crouch. While sprinting: slide |
+| Q / E | Lean left / right |
+| Left mouse | Fire |
+| Right mouse (hold) | Aim down sights |
+| R | Reload (tactical 2.05 s, empty 2.65 s with bolt release) |
+| 1 / 2 / mouse wheel | Rifle (KESTREL AR-9) / pistol (WARDEN P-12) |
+
+Health regenerates after ~4 s without taking damage. When you die you respawn and the current wave restarts.
+
+### URL options
+`?quality=low|medium|high` · `?perf=1` (FPS / draw-call overlay) · `?adaptive=0` (lock quality) · `?difficulty=easy|normal|hard`
+· `?god` · `?noai` · `?nowaves` · `?aidebug=1` (nav grid, paths, cover, AI states) · `?seed=N` · `?vol=0..1` · `?nopost`
+· `?cam=x,y,z,yawDeg,pitchDeg` (spectate position, used by the render harness).
+
+## Architecture
+
+`src/core/` holds the game loop (60 Hz fixed physics step plus per-frame update), the Rapier wrapper with collision
+groups and per-collider surface metadata, an event bus, input and geometry batching. **[CONTRACTS.md](CONTRACTS.md)**
+defines every cross-subsystem API and event. Each subsystem was built by a separate agent against those contracts:
+
+| Folder | Subsystem |
+|---|---|
+| `src/world/` | 120 m market street: 16 buildings (2–4 storeys), 3 enterable ground floors (café, through-shop, workshop with stairs to a balcony room), 6 cross alleys and 2 back alleys for flanking, 214 cover points, closed map edges, background skyline |
+| `src/weapons/`, `src/hud/` | Procedural viewmodels and arms, spring-based sway, bob and kick, ADS, recoil patterns, spread bloom, reload state machine, pooled projectiles with travel time and gravity drop, penetration of thin walls, tracers, surface-specific impacts and decals, hitmarkers, killfeed, damage arcs, compass |
+| `src/player/` | Rapier kinematic character controller: walk, sprint, crouch, slide, jump, vault/mantle, lean, camera rig with recoil recovery and shake, health and regen, death and respawn |
+| `src/characters/` | Procedural soldiers in 3 uniform variants, procedural locomotion and aiming, per-bone hitboxes (head/neck/torso/pelvis/arm/leg), hit reactions, Rapier ragdolls with joint constraints (capped at 8) |
+| `src/ai/` | Navigation grid built from physics queries, time-sliced A* with path smoothing, cover scoring checked against the threat's line of sight, perception with a reaction delay, 3–4-soldier squads with anchor/flanker roles and spacing, wave director and scoring |
+| `src/fx/` | Seamless PBR textures baked on the GPU (21 materials), golden-hour sun and sky with environment lighting, height fog, a player-following shadow map, half-res AO, bloom, colour grade, SMAA/FXAA, fully synthesized WebAudio (layered gunshots, street and room reverb, 3D enemy fire, whiz/crack, foley, ambience), adaptive quality |
+
+## Testing
+
+`scripts/harness.mjs` runs headless Chrome (SwiftShader) against the Vite dev server with the game loop stopped, so
+tests drive the simulation deterministically.
+
+```bash
+node scripts/test.mjs tests/*.test.mjs    # 18 behaviour suites (weapons_shots.test.mjs is a render helper needing WSPEC=spec.json)
+node scripts/shot.mjs shots/x.png "cam=0,0,55,0,-2&noai" 30   # render + draw calls / triangles / JS ms
+node scripts/film.mjs --video out.mp4 --dur 30                  # record a scripted gameplay take (needs ffmpeg)
+```
+Examples of what the tests check:
+- Movement: walk 4.5 m/s, sprint faster, mantle onto 1.0 m and 1.6 m ledges, slide 4.1 m, no walking through walls.
+- Ballistics: arrival delay and drop at 100 m and 300 m, damage falloff, no pool leaks after 2,000 shots.
+- Reloads: stage timings and ammo counts for tactical and empty reloads.
+- Characters: correct hit-part detection; ragdolls settle without NaNs.
+- AI: A* through doorways, cover hidden from the player's eye, flanking angle 76–87°, no firing without line of sight, squad spacing.
+- Map: collision coverage, doorway clearance, cover-point validity, spawns hidden from the player.
+
+## Performance budget & trade-offs
+
+Measured at player spawn on the real map (final build): **225 draw calls** (about 48 of them shadow), **0.85 M triangles**, and a JS tick of **0.6 ms** idle and **1–2.5 ms** with 10 live enemies in combat. The budget is ≤250 calls, ≤1.2 M triangles, ≤3 ms JS.
+The target is 60 fps at 1080p on a GTX 1660 / M1-class GPU. Note that the harness uses a CPU rasterizer, so it could not measure real GPU frame rates; the
+numbers above are the budget proxies.
+
+| Preset | Draw calls | Post-processing |
+|---|---|---|
+| High | ~218–225 | Half-res AO, bloom, grade, SMAA |
+| Medium | ~214 | No AO, FXAA |
+| Low | ~205 | Grade only, textures baked at 0.5× |
+
+Quality steps down automatically when frame time stays high.
+
+Trade-offs made for frame rate:
+- **One shadow-casting sun**, with a 2048² map that follows the player and snaps to texels. Shadows cover about 72 m; fog hides the cut-off. Interior bulbs cast no shadows.
+- **Static geometry is merged per material**, so the whole map is about 100 draw calls before shadows. Repeated props are instanced and small clutter is distance-culled. As a result, tinting is limited to a few colours per material.
+- **AO works from depth only at half resolution.** It is cheap but can leave faint halos.
+- **Box colliders for architecture.** Facade colliders are flat, so recessed windows stop bullets about 0.2 m early.
+- **Pooling everywhere:** projectiles, tracers, 150 decals, particles, 4 flash lights, 48 audio voices with per-category caps, 8 ragdolls.
+- **Startup cost buys zero downloads.** Texture baking takes about 2.3 s and audio synthesis about 4 s (in chunks after the first click) on the 2-core build machine.
+- **AI navigates the ground floor only.** Upper floors are player-only vantage points. Pathfinding is time-sliced to about 1 ms per frame and line-of-sight checks are staggered.
+
+## Visual review status (honest)
+
+A separate critic agent that did not build the game reviewed it over **four rounds**. Each round it made its own renders,
+judged each one first, then compared it with real MW2019 / MWII / MWIII frames (official screenshots and gameplay
+thumbnails viewed in a cloud browser). Reference images could not be downloaded to the build machine, so the comparison was
+side by side but **not truly blind**. The engineers fixed its findings between rounds (renders were saved to `shots/`, which is not committed; regenerate them with `scripts/shot.mjs`).
+
+| Area | Round 1 | Round 2 | Round 3 | Round 4 (final) |
+|---|---|---|---|---|
+| Map & environment | 6 | 6.5 | 7 | **7 — pass** |
+| Weapons, viewmodel, FX, HUD | 4 | 4.5 | 5 | **5.5 — borderline reject** |
+| Characters & ragdolls | 3 | 4 | 4.5 | **5 — borderline reject** |
+| AI as seen in frames | 3 | 6 | 5 | **6.5 — pass** |
+| Lighting, materials, post | 6 | 6.5 | 6.5 | **6.5 — pass** |
+
+The critic's final verdict: at a glance, in motion, it passes as a convincing stylised take on a modern CoD souk map.
+Up close it still reads as a high-end indie game rather than MW-grade.
+
+Bugs the critic found and that were fixed:
+- the viewmodel arm "breaking apart" during sustained fire (brass casings spawning inside the arm, and the flash light blowing out the sleeve);
+- enemies never reaching the street, because squads spawned in an alley dead-end;
+- the viewmodel overlapping the ammo HUD;
+- black slabs, scribble lines and blobs in the map;
+- ragdoll line artifacts;
+- a full-screen red wash at low health;
+- reloads with no left hand.
+
+After round 4, the weapons agent rebuilt the reload so the left hand swaps the mag, and the HUD/PostFX low-health effect was confined to the screen edges. The critic did not re-score those two fixes.
+
+### Known gaps & issues
+- **Characters** are built from procedural primitives. Limbs and plate carriers still read as stylised low-poly up close, with no cloth simulation or authored folds. This is the biggest fidelity gap against CoD's scanned assets.
+- **Viewmodel:** the gun's materials are flat next to CoD's authored PBR. The gun gets large and canted mid-reload.
+- **Props:** vehicles and sandbag walls are simpler than the reference clutter.
+- **AI:** squad spacing averages 4.9–6.4 m while moving, but can briefly drop to 1–3 m. Navigation covers the ground floor only. No grenades.
+- **Ragdolls:** `tests/char_humanoid.test.mjs` fails about 1 run in 3. When 8 corpses are piled up, the last body is still moving at about 0.31 m/s at the 4 s check (the limit is 0.3). Nothing goes NaN or falls through the floor, and the other 7 are frozen.
+- **Frame rates:** no real-GPU fps was measured, because the build machine has no GPU. The budgets above are proxies.

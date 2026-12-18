@@ -1,0 +1,136 @@
+/* HUD — military UI. Owned by the weapons/HUD subsystem. Pure DOM/CSS, no external fonts/images. */
+#hud {
+  --hud-font: "Bahnschrift", "DIN Alternate", "DIN Condensed", "Barlow Semi Condensed", "Roboto Condensed", "Fira Sans Condensed", "Fira Sans", "Arial Narrow", sans-serif;
+  --hud-white: rgba(240, 242, 238, 0.96);
+  --hud-dim: rgba(220, 224, 218, 0.55);
+  --hud-accent: #e9c46a;
+  --hud-red: #ff3b30;
+  --hud-shadow: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 8px rgba(0, 0, 0, 0.35);
+  font-family: var(--hud-font);
+  color: var(--hud-white);
+  user-select: none;
+  overflow: hidden;
+}
+#hud * { box-sizing: border-box; }
+.h-layer { position: absolute; inset: 0; pointer-events: none; }
+
+/* ---------- low health */
+.h-vignette {
+  /* edge-only: centre must stay readable at low health (PostFX handles centre desaturation) */
+  background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 62%, rgba(110, 0, 0, 0.28) 80%, rgba(80, 0, 0, 0.7) 100%);
+  opacity: 0; will-change: opacity;
+}
+.h-desat { background: rgb(128, 128, 128); mix-blend-mode: saturation; opacity: 0; will-change: opacity; }
+.h-hitflash { background: radial-gradient(ellipse at center, rgba(160, 0, 0, 0) 50%, rgba(150, 0, 0, 0.45) 100%); opacity: 0; }
+
+/* ---------- crosshair */
+.h-cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity 90ms linear; }
+.h-cross i { position: absolute; background: var(--hud-white); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); border-radius: 1px; will-change: transform; }
+.h-cross i.u, .h-cross i.d { width: 2px; height: 9px; left: -1px; }
+.h-cross i.l, .h-cross i.r { width: 9px; height: 2px; top: -1px; }
+.h-cross i.u { top: -9px; } .h-cross i.d { top: 0; } .h-cross i.l { left: -9px; } .h-cross i.r { left: 0; }
+.h-cross b { position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: var(--hud-white); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4); }
+
+/* ---------- hitmarker */
+.h-hit { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
+.h-hit i { position: absolute; width: 2.5px; height: 11px; left: -1.25px; top: -5.5px; background: #fff; box-shadow: 0 0 2px rgba(0, 0, 0, 0.6); }
+.h-hit i:nth-child(1) { transform: rotate(45deg) translateY(-12px); }
+.h-hit i:nth-child(2) { transform: rotate(135deg) translateY(-12px); }
+.h-hit i:nth-child(3) { transform: rotate(225deg) translateY(-12px); }
+.h-hit i:nth-child(4) { transform: rotate(315deg) translateY(-12px); }
+.h-hit.kill i { background: var(--hud-red); box-shadow: 0 0 6px rgba(255, 40, 30, 0.8); }
+.h-hit.head i { height: 14px; width: 3px; }
+.h-hit .hs { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border: 2px solid #fff; transform: rotate(45deg); display: none; box-shadow: 0 0 2px rgba(0, 0, 0, 0.6); }
+.h-hit.head .hs { display: block; }
+.h-hit.kill .hs { border-color: var(--hud-red); }
+
+/* ---------- damage direction */
+.h-dmg { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; will-change: transform, opacity; }
+.h-dmg::before {
+  content: ''; position: absolute; left: -90px; top: -190px; width: 180px; height: 60px;
+  background: radial-gradient(ellipse 50% 100% at 50% 100%, rgba(255, 30, 20, 0.0) 55%, rgba(255, 40, 25, 0.95) 72%, rgba(200, 0, 0, 0.0) 100%);
+  clip-path: ellipse(50% 60% at 50% 100%);
+  filter: drop-shadow(0 0 6px rgba(255, 0, 0, 0.7));
+}
+
+/* ---------- prompts */
+.h-prompt { position: absolute; left: 50%; top: calc(50% + 64px); transform: translateX(-50%); font-size: 15px; font-weight: 700; letter-spacing: 0.32em;
+  text-shadow: var(--hud-shadow); padding: 3px 10px 3px 14px; background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,0.45), rgba(0,0,0,0)); opacity: 0; transition: opacity 120ms; white-space: nowrap; }
+.h-prompt.warn { color: var(--hud-red); }
+.h-prompt kbd { font: inherit; font-size: 12px; border: 1px solid var(--hud-dim); padding: 0 5px; margin-right: 8px; letter-spacing: 0.05em; border-radius: 2px; }
+
+/* ---------- ammo (bottom right) */
+.h-ammo { position: absolute; right: 26px; bottom: 150px; text-align: right; text-shadow: var(--hud-shadow); }
+.h-ammo .wname { font-size: 15px; font-weight: 600; letter-spacing: 0.22em; color: var(--hud-white); }
+.h-ammo .wmode { font-size: 11px; letter-spacing: 0.3em; color: var(--hud-dim); margin-left: 10px; padding: 1px 5px; border: 1px solid rgba(255,255,255,0.25); }
+.h-ammo .row { display: flex; align-items: flex-end; justify-content: flex-end; gap: 10px; margin-top: 2px; }
+.h-ammo .mag { font-size: 54px; font-weight: 700; line-height: 0.9; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+.h-ammo .res { font-size: 22px; font-weight: 500; color: var(--hud-dim); padding-bottom: 4px; font-variant-numeric: tabular-nums; }
+.h-ammo .res::before { content: '/'; margin-right: 6px; opacity: 0.5; }
+.h-ammo.low .mag { color: var(--hud-red); }
+.h-ammo.noreserve .res { color: var(--hud-red); }
+.h-ammo .pips { display: flex; justify-content: flex-end; gap: 2px; margin-top: 7px; height: 9px; }
+.h-ammo .pips i { width: 3px; height: 9px; background: var(--hud-white); box-shadow: 0 0 1px rgba(0,0,0,0.9); transform: skewX(-12deg); }
+.h-ammo .pips i.e { background: rgba(255, 255, 255, 0.16); }
+.h-ammo .bar { height: 2px; margin-top: 8px; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.5)); }
+
+/* ---------- health (bottom left) */
+.h-health { position: absolute; left: 44px; bottom: 38px; width: 270px; text-shadow: var(--hud-shadow); }
+.h-health .lbl { display: flex; justify-content: space-between; font-size: 12px; letter-spacing: 0.3em; color: var(--hud-dim); margin-bottom: 5px; }
+.h-health .lbl b { color: var(--hud-white); font-weight: 700; letter-spacing: 0.1em; font-size: 15px; font-variant-numeric: tabular-nums; }
+.h-health .plates { display: flex; gap: 4px; margin-bottom: 4px; }
+.h-health .plates i { flex: 1; height: 6px; background: rgba(120, 190, 255, 0.9); box-shadow: 0 0 1px #000; transform: skewX(-20deg); }
+.h-health .plates i.e { background: rgba(255,255,255,0.12); }
+.h-health .track { position: relative; height: 8px; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255,255,255,0.18); transform: skewX(-20deg); overflow: hidden; }
+.h-health .fill, .h-health .lag { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transform-origin: 0 50%; will-change: transform; }
+.h-health .lag { background: rgba(255, 70, 50, 0.85); }
+.h-health .fill { background: linear-gradient(90deg, #d8d8d2, #ffffff); }
+.h-health.low .fill { background: linear-gradient(90deg, #c82018, #ff4a3a); }
+.h-health .ticks { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 25%, rgba(0,0,0,0.6) 25% calc(25% + 2px)); }
+
+/* ---------- compass */
+.h-compass { position: absolute; top: 18px; left: 50%; width: 520px; height: 34px; transform: translateX(-50%); overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+.h-compass .strip { position: absolute; top: 0; left: 0; height: 100%; will-change: transform; }
+.h-compass .t { position: absolute; top: 4px; width: 1px; height: 7px; background: var(--hud-dim); }
+.h-compass .t.big { height: 11px; background: var(--hud-white); }
+.h-compass .c { position: absolute; top: 15px; transform: translateX(-50%); font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-shadow: var(--hud-shadow); color: var(--hud-dim); }
+.h-compass .c.card { color: var(--hud-white); font-weight: 700; font-size: 15px; top: 13px; }
+.h-compass .c.n { color: var(--hud-accent); }
+.h-compass .caret { position: absolute; left: 50%; top: 0; width: 0; height: 0; border: 5px solid transparent; border-top-color: var(--hud-accent); transform: translateX(-50%); }
+.h-heading { position: absolute; top: 54px; left: 50%; transform: translateX(-50%); font-size: 12px; letter-spacing: 0.2em; color: var(--hud-dim); text-shadow: var(--hud-shadow); font-variant-numeric: tabular-nums; }
+
+/* ---------- score / wave (top left) */
+.h-score { position: absolute; left: 44px; top: 26px; text-shadow: var(--hud-shadow); }
+.h-score .wave { font-size: 13px; letter-spacing: 0.35em; color: var(--hud-accent); font-weight: 700; }
+.h-score .num { font-size: 30px; font-weight: 700; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.h-score .sub { font-size: 12px; letter-spacing: 0.25em; color: var(--hud-dim); }
+.h-score .sub b { color: var(--hud-white); font-weight: 600; }
+
+/* ---------- wave banner */
+.h-banner { position: absolute; top: 22%; left: 50%; transform: translateX(-50%); text-align: center; opacity: 0; text-shadow: var(--hud-shadow); }
+.h-banner .k { font-size: 13px; letter-spacing: 0.6em; color: var(--hud-accent); font-weight: 700; }
+.h-banner .v { font-size: 46px; font-weight: 800; letter-spacing: 0.25em; }
+.h-banner .s { font-size: 12px; letter-spacing: 0.35em; color: var(--hud-dim); }
+.h-banner hr { border: 0; height: 1px; margin: 6px auto; width: 320px; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent); }
+
+/* ---------- killfeed (top right) */
+.h-feed { position: absolute; right: 40px; top: 26px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.h-feed .e { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; letter-spacing: 0.08em; padding: 3px 10px;
+  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(0,0,0,0.5) 30%); text-shadow: var(--hud-shadow); }
+.h-feed .e .you { color: var(--hud-accent); }
+.h-feed .e .foe { color: #ff6a5a; }
+.h-feed .e .wpn { font-size: 11px; color: var(--hud-dim); letter-spacing: 0.2em; border-left: 2px solid rgba(255,255,255,0.35); border-right: 2px solid rgba(255,255,255,0.35); padding: 0 6px; }
+.h-feed .e .hs { width: 9px; height: 9px; border: 2px solid var(--hud-white); transform: rotate(45deg); }
+
+/* ---------- score popups */
+.h-pops { position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.h-pops .p { font-size: 16px; font-weight: 700; letter-spacing: 0.14em; color: var(--hud-accent); text-shadow: var(--hud-shadow); white-space: nowrap; }
+.h-pops .p small { color: var(--hud-white); font-size: 12px; letter-spacing: 0.25em; margin-left: 8px; }
+
+/* ---------- death */
+.h-dead { display: flex; align-items: center; justify-content: center; flex-direction: column; background: radial-gradient(ellipse at center, rgba(40,0,0,0.25), rgba(10,0,0,0.75)); opacity: 0; transition: opacity 400ms; }
+.h-dead .t { font-size: 40px; font-weight: 800; letter-spacing: 0.35em; color: #ff4a3a; text-shadow: var(--hud-shadow); }
+.h-dead .s { font-size: 13px; letter-spacing: 0.4em; color: var(--hud-dim); margin-top: 8px; }
+#hud.dead .h-dead { opacity: 1; }
+#hud.dead .h-cross, #hud.dead .h-prompt { opacity: 0 !important; }
