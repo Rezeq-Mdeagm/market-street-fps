@@ -207,6 +207,47 @@ export class Lighting {
     this.flash(p, player ? 42 : 22, player ? 0.05 + this.rng() * 0.015 : 0.045 + this.rng() * 0.02, player ? 9 : 8, 0xffb36b, player);
   }
 
+  /**
+   * Real photographed sky (Poly Haven CC0 HDRI) for background + image-based lighting. The HDRI's own sun is found
+   * (brightest upper-hemisphere texel) and the panorama is rotated about Y so it lines up with the shadow-casting
+   * SUN_DIR. Keeps the procedural sky if loading fails or with ?nohdri.
+   */
+  async loadSky() {
+    const g = this.game, p = g.params;
+    if (p?.has?.('nohdri')) return;
+    try {
+      const { HDRLoader } = await import('three/examples/jsm/loaders/HDRLoader.js');
+      const tex = await new HDRLoader().loadAsync(new URL('hdri/kloppenheim_06_puresky_2k.hdr', document.baseURI).href);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      const { data, width: W, height: H } = tex.image;
+      const rd = data instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat : (x) => x;
+      let best = -1, bx = 0, by = 0;
+      for (let y = 0; y < H >> 1; y++) for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4, l = rd(data[i]) + rd(data[i + 1]) + rd(data[i + 2]);
+        if (l > best) { best = l; bx = x; by = y; }
+      }
+      // equirect: u = atan(z, x)/2pi + 0.5 ; image row 0 = top (flipY)
+      const phiH = ((bx + 0.5) / W - 0.5) * Math.PI * 2;
+      const phiS = Math.atan2(SUN_DIR.z, SUN_DIR.x);
+      const sign = Number(p?.get?.('hdrisign') ?? 1);
+      const rot = sign * (phiH - phiS);
+      this.hdriSun = { phi: phiH, elev: (0.5 - (by + 0.5) / H) * Math.PI, rot };
+      const pmrem = new THREE.PMREMGenerator(g.renderer);
+      const scene = g.scene;
+      scene.backgroundRotation.set(0, rot, 0); scene.environmentRotation.set(0, rot, 0);
+      const envRT = pmrem.fromEquirectangular(tex);
+      pmrem.dispose();
+      this.envRT?.dispose?.(); this.envRT = envRT;
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = Number(p?.get?.('envi') ?? 0.55);
+      scene.background = tex;
+      scene.backgroundIntensity = Number(p?.get?.('bgi') ?? 0.9);
+      this.sky.visible = false;
+      this.hdri = tex;
+      console.info('[fx] HDRI sky loaded', this.hdriSun);
+    } catch (e) { console.warn('[fx] HDRI sky failed, keeping procedural sky', e?.message ?? e); }
+  }
+
   flash(pos, intensity, dur, dist = 10, color = 0xffb066, priority = false) {
     // pick an idle light, else the oldest; never steal an explosion from a muzzle flash unless priority
     let best = null, bestAge = -1;

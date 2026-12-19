@@ -92,7 +92,7 @@ export class Game {
     this.post = new PostFX(this);
     for (const s of [this.perf, this.lighting, this.audio, this.world, this.ballistics, this.player,
       this.weapons, this.hud, this.ai, this.post]) if (s) this.addSystem(s);
-    await this.materials.ready?.();
+    await Promise.all([this.materials.ready?.(), this.lighting.loadSky?.()]);
     this.applyDebugCamera();
     this.events.emit('game:ready', {});
   }

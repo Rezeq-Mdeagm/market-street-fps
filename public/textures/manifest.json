@@ -1,0 +1,151 @@
+{
+ "asphalt": {
+  "id": "asphalt_02",
+  "size_m": 3.0,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k",
+   "2k"
+  ]
+ },
+ "plaster": {
+  "id": "beige_wall_001",
+  "size_m": 3.0,
+  "authors": [
+   "Dimitrios Savva",
+   "Rico Cilliers"
+  ],
+  "res": [
+   "1k",
+   "2k"
+  ]
+ },
+ "plaster_painted": {
+  "id": "white_plaster_02",
+  "size_m": 1.0,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k",
+   "2k"
+  ]
+ },
+ "brick": {
+  "id": "red_brick_03",
+  "size_m": 1.0,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k",
+   "2k"
+  ]
+ },
+ "sidewalk": {
+  "id": "pavement_02",
+  "size_m": 2.12,
+  "authors": [
+   "Dario Barresi",
+   "Charlotte Baglioni"
+  ],
+  "res": [
+   "1k",
+   "2k"
+  ]
+ },
+ "concrete": {
+  "id": "concrete_floor_02",
+  "size_m": 2.0,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k"
+  ]
+ },
+ "wood": {
+  "id": "weathered_brown_planks",
+  "size_m": 1.8,
+  "authors": [
+   "Dimitrios Savva",
+   "Rico Cilliers"
+  ],
+  "res": [
+   "1k"
+  ]
+ },
+ "wood_dark": {
+  "id": "brown_planks_03",
+  "size_m": 1.0,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k"
+  ]
+ },
+ "metal": {
+  "id": "metal_plate",
+  "size_m": 0.5,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k"
+  ]
+ },
+ "metal_painted#1": {
+  "id": "corrugated_iron",
+  "size_m": 1.12,
+  "authors": [
+   "Jenelle van Heerden",
+   "Dimitrios Savva"
+  ],
+  "res": [
+   "1k"
+  ]
+ },
+ "rust": {
+  "id": "rusty_metal_02",
+  "size_m": 1.0,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k"
+  ]
+ },
+ "rust#1": {
+  "id": "rusty_metal_sheet",
+  "size_m": 2.0,
+  "authors": [
+   "Amal Kumar"
+  ],
+  "res": [
+   "1k"
+  ]
+ },
+ "tile": {
+  "id": "floor_tiles_06",
+  "size_m": 3.0,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k"
+  ]
+ },
+ "dirt": {
+  "id": "gravelly_sand",
+  "size_m": 2.48,
+  "authors": [
+   "Dario Barresi"
+  ],
+  "res": [
+   "1k"
+  ]
+ }
+}

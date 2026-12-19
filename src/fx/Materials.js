@@ -220,6 +220,8 @@ export class Materials {
     m.onBeforeCompile = (shader) => inject(shader, m);
     m.customProgramCacheKey = () => (m.userData.fxGlass ? 'fx-glass-v1' : 'fx-std-v1');
     m.userData.surface = SURFACE[name];
+    m.userData.fxKey = `${name}#${variant}`;
+    this._applyScan(m);
     this.cache.set(key, m);
     return m;
   }
@@ -233,7 +235,46 @@ export class Materials {
     return { materials: this.cache.size, textureSets: this.textures.size, genMs: +this.gen.totalMs.toFixed(1), approxMB: +(bytes / 1048576).toFixed(1), log: this.genLog };
   }
 
+  /**
+   * Swap in photo-scanned CC0 texture sets (Poly Haven) for the surfaces listed in public/textures/manifest.json.
+   * Materials created earlier (the map builds before ready()) are updated in place; any set that fails to load keeps
+   * its procedural bake. Disable with ?noscan.
+   */
+  async loadScanned() {
+    const p = this.game.params;
+    if (p?.has?.('noscan')) return;
+    const base = (path) => new URL(path, document.baseURI).href;
+    let manifest;
+    try { manifest = await (await fetch(base('textures/manifest.json'))).json(); } catch (e) { console.warn('[fx] no scanned textures:', e?.message ?? e); return; }
+    const q = this.game.perf?.quality ?? 'high';
+    const loader = new THREE.TextureLoader();
+    const aniso = Math.min(8, this.game.renderer.capabilities.getMaxAnisotropy?.() ?? 8);
+    this.scanned = new Map();
+    const t0 = performance.now();
+    await Promise.all(Object.entries(manifest).map(async ([key, e]) => {
+      const [name, v] = key.split('#'); const variant = Number(v ?? 0);
+      const res = q === 'ultra' && e.res.includes('2k') ? '2k' : '1k';
+      const stem = `textures/${name}${variant ? '_v' + variant : ''}_${res}_`;
+      try {
+        const [map, nor, arm] = await Promise.all(['diff', 'nor', 'arm'].map((t) => loader.loadAsync(base(stem + t + '.webp'))));
+        map.colorSpace = THREE.SRGBColorSpace;
+        for (const tx of [map, nor, arm]) { tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.anisotropy = aniso; tx.repeat.set(1 / e.size_m, 1 / e.size_m); }
+        this.scanned.set(`${name}#${variant}`, { map, normalMap: nor, ormMap: arm, res });
+      } catch (err) { console.warn(`[fx] scanned texture ${key} failed, keeping procedural`, err?.message ?? err); }
+    }));
+    for (const m of this.cache.values()) this._applyScan(m);
+    console.info(`[fx] scanned textures: ${this.scanned.size} sets in ${(performance.now() - t0).toFixed(0)} ms`);
+  }
+
+  _applyScan(m) {
+    const s = this.scanned?.get(m.userData.fxKey);
+    if (!s || m.userData.fxGlass) return;
+    m.map = s.map; m.normalMap = s.normalMap; m.roughnessMap = s.ormMap; m.metalnessMap = s.ormMap; m.aoMap = s.ormMap;
+    m.userData.scanned = true; m.needsUpdate = true;
+  }
+
   async ready() {
+    await this.loadScanned();
     this.gen.disposeTemps();
     if (!this._logged) { this._logged = true; console.info(`[fx] materials: ${this.textures.size} texture sets baked in ${this.gen.totalMs.toFixed(0)} ms`); }
   }
