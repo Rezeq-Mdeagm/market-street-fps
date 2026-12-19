@@ -59,6 +59,12 @@ export class Game {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.info.autoReset = false;
+    // Report shader compile/link failures (real GPUs are stricter than SwiftShader) so subsystems can fall back.
+    renderer.debug.onShaderError = (gl, program, vs, fs) => {
+      const info = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs)].filter(Boolean).join('\n');
+      console.error('[shader] compile/link failed:', info.slice(0, 2000));
+      if (!this._shaderErr) { this._shaderErr = true; queueMicrotask(() => this.events.emit('render:shaderError', { info })); }
+    };
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
 

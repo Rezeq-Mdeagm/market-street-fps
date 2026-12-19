@@ -40,7 +40,15 @@ const cache = new WeakMap();
 
 export function soldierMaterial(game, schemeIndex, ultra = false) {
   let m = cache.get(game);
-  if (!m) { m = new Map(); cache.set(game, m); }
+  if (!m) {
+    m = new Map(); cache.set(game, m);
+    // Safety net: if any shader fails to compile/link on this GPU, drop the custom soldier shader so enemies
+    // can never become invisible (vertex colours + standard PBR still read fine).
+    game.events?.on?.('render:shaderError', () => {
+      for (const mat of m.values()) { mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'soldier-safe'; mat.vertexColors = false; mat.color.copy(mat.userData.fallbackColor); mat.needsUpdate = true; }
+      console.warn('[soldier] custom shader unavailable on this GPU; using safe material');
+    });
+  }
   const key = (schemeIndex % SCHEMES.length) + (ultra ? 10 : 0);
   if (m.has(key)) return m.get(key);
   const sc = SCHEMES[key % 10];
@@ -48,6 +56,7 @@ export function soldierMaterial(game, schemeIndex, ultra = false) {
     ? new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0, sheen: 1.0, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.22, 0.22, 0.2) })
     : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.0 });
   mat.name = `soldier-${sc.name}`;
+  mat.userData.fallbackColor = new THREE.Color(sc.camo[1]).lerp(new THREE.Color(sc.camo[0]), 0.5);
   const uniforms = {
     uCamo0: { value: new THREE.Color(sc.camo[0]) }, uCamo1: { value: new THREE.Color(sc.camo[1]) },
     uCamo2: { value: new THREE.Color(sc.camo[2]) }, uCamo3: { value: new THREE.Color(sc.camo[3]) },
@@ -131,11 +140,17 @@ material.sheenColor *= clamp(vMat.z, 0.0, 1.0) * diffuseColor.rgb * 2.5;
 {
   float hgt = (crease * 0.9 + weave * 0.06) * fab - web * 0.012 - slot * 0.008 + folds * 0.035;
   vec2 dH = vec2(dFdx(hgt), dFdy(hgt)) * 1.6;
-  vec3 vSigmaX = normalize(dFdx(-vViewPosition)); vec3 vSigmaY = normalize(dFdy(-vViewPosition));
-  vec3 R1 = cross(vSigmaY, normal); vec3 R2 = cross(normal, vSigmaX);
-  float fDet = dot(vSigmaX, R1);
-  vec3 vGrad = sign(fDet) * (dH.x * R1 + dH.y * R2);
-  normal = normalize(abs(fDet) * normal - vGrad * 0.6);
+  // NaN-safe: real GPUs return NaN for normalize(vec3(0)) (zero screen derivatives / degenerate fDet),
+  // which made soldiers render invisible/black on hardware while SwiftShader tolerated it.
+  vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
+  if (dot(dpx, dpx) > 1e-14 && dot(dpy, dpy) > 1e-14) {
+    vec3 vSigmaX = normalize(dpx); vec3 vSigmaY = normalize(dpy);
+    vec3 R1 = cross(vSigmaY, normal); vec3 R2 = cross(normal, vSigmaX);
+    float fDet = dot(vSigmaX, R1);
+    vec3 vGrad = (fDet < 0.0 ? -1.0 : 1.0) * (dH.x * R1 + dH.y * R2);
+    vec3 nb = abs(fDet) * normal - vGrad * 0.6;
+    if (dot(nb, nb) > 1e-12) normal = normalize(nb);
+  }
 }`);
   };
   mat.customProgramCacheKey = () => 'soldier-v7' + (ultra ? 'u' : '');

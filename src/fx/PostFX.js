@@ -25,7 +25,8 @@ void main(){
   vec3 px = vpos(vUv + vec2(uTexel.x, 0.)) - P, nx = P - vpos(vUv - vec2(uTexel.x, 0.));
   vec3 py = vpos(vUv + vec2(0., uTexel.y)) - P, ny = P - vpos(vUv - vec2(0., uTexel.y));
   vec3 dx = abs(px.z) < abs(nx.z) ? px : nx, dy = abs(py.z) < abs(ny.z) ? py : ny;
-  vec3 N = normalize(cross(dx, dy));
+  vec3 Nc = cross(dx, dy); if (dot(Nc, Nc) < 1e-16) { gl_FragColor = vec4(1.0, z, 0., 1.); return; }
+  vec3 N = normalize(Nc);  // NaN-safe on hardware GPUs
   vec2 ruv = uRadius * uProjScale * 0.5 / z;
   ruv = min(ruv, vec2(0.12));
   float rot = ign(gl_FragCoord.xy + uFrame * 5.588) * 6.2831;
@@ -175,6 +176,7 @@ void main(){
   float s = 0.;
   for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++){
     vec3 c = texture2D(tSrc, vUv + (vec2(x, y) - 1.5) * uCell * 0.25).rgb;
+    if (!(c.r == c.r && c.g == c.g && c.b == c.b)) c = vec3(0.0); // drop NaN pixels
     s += log(max(dot(c, vec3(.2126, .7152, .0722)), 1e-4));
   }
   gl_FragColor = vec4(s / 16., 0., 0., 1.);
@@ -189,6 +191,7 @@ void main(){
     s += texture2D(tSrc, uv).r * k; w += k;
   }
   float cur = s / w, prev = texture2D(tPrev, vec2(0.5)).r;
+  if (!(cur == cur)) cur = 0.0; if (!(prev == prev)) prev = cur; // a NaN must never latch into exposure
   gl_FragColor = vec4(mix(prev, cur, uK), 0., 0., 1.);
 }`;
 class AdaptPass extends Pass {
