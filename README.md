@@ -161,12 +161,12 @@ After round 4, the weapons agent rebuilt the reload so the left hand swaps the m
 | Folder | Contents |
 |---|---|
 | `public/textures/` | 14 Poly Haven PBR sets as WebP: colour, OpenGL normal, and AO/roughness/metal packed into one map. 1k, plus 2k for the five largest surfaces on ultra. `manifest.json` records each set's real-world tile size, so tiling matches reality |
-| `public/hdri/` | Kloppenheim 06 (Pure Sky) HDRI, 2k. Used for the visible sky and for reflection and ambient lighting, rotated so its sun lines up with the shadow-casting sun |
+| `public/hdri/` | Kloppenheim 06 (Pure Sky) HDRI, 2k, stored as a lossless RGBE pair of PNGs (`sky_rgb.png` + `sky_e.png`) so any static host can serve it, and decoded to half-float in the browser. Used for the visible sky and for reflection and ambient lighting, rotated so its sun lines up with the shadow-casting sun |
 | `public/models/` | Guns and soldier as meshopt-compressed GLB with 2k WebP textures. Guns are pre-rotated so the muzzle points down −Z, scaled to real length and centred. The soldier faces −Z at 1.80 m. Licences are in `public/models/licenses/` |
 
 The raw Sketchfab downloads came to about 600 MB. After the pipeline (`gltf-transform optimize`, then a normalise step) the models total about 11 MB, and textures plus sky about 28 MB.
 
-Diagnostic switches: `?noscan` uses procedural textures only, and `?nohdri` uses the procedural sky.
+An optional `public/asset-map.json` maps a file path to another URL, which hosts that store large binaries separately can use. The repo ships an empty map. Diagnostic switches: `?noscan` uses procedural textures only, and `?nohdri` uses the procedural sky.
 
 ## Credits
 

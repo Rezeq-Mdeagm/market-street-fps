@@ -216,16 +216,29 @@ export class Lighting {
     const g = this.game, p = g.params;
     if (p?.has?.('nohdri')) return;
     try {
-      const { HDRLoader } = await import('three/examples/jsm/loaders/HDRLoader.js');
-      const tex = await new HDRLoader().loadAsync(new URL('hdri/kloppenheim_06_puresky_2k.hdr', document.baseURI).href);
-      tex.mapping = THREE.EquirectangularReflectionMapping;
-      const { data, width: W, height: H } = tex.image;
-      const rd = data instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat : (x) => x;
+      // Sky is stored as a lossless RGBE pair of PNGs (sky_rgb.png + sky_e.png): plain images any static host serves.
+      const img = async (path) => {
+        const blob = await (await fetch(g.assets.url(path))).blob();
+        const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+        const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+        const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0);
+        return cx.getImageData(0, 0, bmp.width, bmp.height);
+      };
+      const [rgbI, eI] = await Promise.all([img('hdri/sky_rgb.png'), img('hdri/sky_e.png')]);
+      const W = rgbI.width, H = rgbI.height, src = rgbI.data, ex = eI.data;
+      const scaleOf = new Float32Array(256); for (let e = 1; e < 256; e++) scaleOf[e] = Math.pow(2, e - 136);
+      const out = new Uint16Array(W * H * 4), toH = THREE.DataUtils.toHalfFloat, one = toH(1);
       let best = -1, bx = 0, by = 0;
-      for (let y = 0; y < H >> 1; y++) for (let x = 0; x < W; x++) {
-        const i = (y * W + x) * 4, l = rd(data[i]) + rd(data[i + 1]) + rd(data[i + 2]);
-        if (l > best) { best = l; bx = x; by = y; }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4, k = scaleOf[ex[i]];
+        const r = src[i] * k, gg = src[i + 1] * k, b = src[i + 2] * k;
+        out[i] = toH(r); out[i + 1] = toH(gg); out[i + 2] = toH(b); out[i + 3] = one;
+        if (y < H >> 1) { const l = r + gg + b; if (l > best) { best = l; bx = x; by = y; } }
       }
+      const tex = new THREE.DataTexture(out, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+      tex.flipY = true; tex.colorSpace = THREE.LinearSRGBColorSpace;
+      tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+      tex.mapping = THREE.EquirectangularReflectionMapping; tex.needsUpdate = true;
       // equirect: u = atan(z, x)/2pi + 0.5 ; image row 0 = top (flipY)
       const phiH = ((bx + 0.5) / W - 0.5) * Math.PI * 2;
       const phiS = Math.atan2(SUN_DIR.z, SUN_DIR.x);

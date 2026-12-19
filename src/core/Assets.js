@@ -13,7 +13,11 @@ export class Assets {
     this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     this.cache = new Map();
   }
-  url(path) { return new URL(path, document.baseURI).href; }
+  /** Optional path -> URL map (asset-map.json). Hosted builds can serve large binaries (e.g. .glb) from an asset store. */
+  async init() {
+    try { const r = await fetch(new URL('asset-map.json', document.baseURI).href); if (r.ok) this.map = await r.json(); } catch { /* no map: plain relative files */ }
+  }
+  url(path) { const m = this.map?.[path]; return m ? new URL(m, location.href).href : new URL(path, document.baseURI).href; }
   gltf(path) {
     let p = this.cache.get(path);
     if (!p) { p = this.loader.loadAsync(this.url(path)); this.cache.set(path, p); p.catch((e) => console.warn('[assets] failed', path, e?.message ?? e)); }

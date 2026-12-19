@@ -40,6 +40,7 @@ export class Game {
     this.params = params;
     this.headless = params.has('headless'); // loop stopped; harness drives __step()
     this.events = new Events();
+    this.assets = new Assets(this);
     this.physics = physics;
     this.rng = makeRng(Number(params.get('seed') ?? 1337));
     this.time = 0;
@@ -79,8 +80,8 @@ export class Game {
   }
 
   async init() {
+    await this.assets.init();
     // Order matters: materials/lighting before map; map before player/AI; ballistics before weapons/AI.
-    this.assets = new Assets(this);
     this.perf = new Perf(this);
     this.materials = new Materials(this);
     this.lighting = new Lighting(this);
