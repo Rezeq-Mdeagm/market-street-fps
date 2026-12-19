@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import './hud.css';
 import { Loadout } from './Loadout.js';
+import { mountCredits } from './Credits.js';
 
 // DOM/CSS HUD: crosshair (bloom-driven), hitmarkers, ammo, health/armor, damage direction arcs, low-health
 // vignette + desaturation, killfeed, score/wave, compass, prompts, score popups, death screen.
@@ -62,6 +63,7 @@ export class HUD {
     this.lastDamageT = -99;
 
     this.loadout = new Loadout(game);
+    game.events.on('game:ready', () => { this.credits = mountCredits(); });
     const ev = game.events;
     ev.on('loadout:thumbs', () => { this.c.wicon = null; });
     ev.on('hit:confirm', (e) => this.onHit(e));

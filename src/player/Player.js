@@ -3,6 +3,7 @@ import { G, groups } from '../core/Physics.js';
 import { detectLedge, MantleMove } from './mantle.js';
 import { CameraRig } from './CameraRig.js';
 import { PLAYER_TUNING } from './tuning.js';
+import { preloadSoldier } from '../characters/RealSoldier.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // First-person player: Rapier KinematicCharacterController on a standalone capsule collider (G.PLAYER).
@@ -86,6 +87,9 @@ export class Player {
     if (game.params.has('cam')) this._camHold = 'pending';
     this.game.events.on('player:respawn', () => {});
   }
+
+  /** Startup asset phase (awaited by Game.init): warm the real soldier model so enemies can spawn with it. */
+  preload() { return preloadSoldier(this.game); }
 
   // ------------------------------------------------------------------ contract API
   get collider_() { return this.collider; }

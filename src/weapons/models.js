@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { grainTextures, reticleTexture, flashTextures, finishAlbedo } from './textures.js';
 import { GUNS } from './guns.js';
+import { buildRealWorld, buildRealView } from './real.js';
 
 // Procedural weapon models. Gun space: metres, bore axis on y = 0, forward = −Z, x = right, origin near the trigger.
 // createWeaponModel(game, id, { lod: 'view' | 'world' }) -> Group with userData:
@@ -395,6 +396,8 @@ function opticOf(id, info) {
 export function createWeaponModel(game, id = 'ar', { lod = 'world' } = {}) {
   const spec = specOf(id);
   if (lod === 'world') {
+    const real = buildRealWorld(id);
+    if (real) return real;
     let entry = worldCache.get(id);
     if (!entry) {
       const b = new Builder();
@@ -419,23 +422,34 @@ export function createWeaponModel(game, id = 'ar', { lod = 'world' } = {}) {
   // ----- view model
   const mats = weaponMaterials();
   const root = new THREE.Group(); root.name = `weapon-view-${id}`;
-  const b = new Builder();
-  const info = spec.body(b, 'view');
-  root.add(b.build(mats));
+  const real = buildRealView(id);
+  let info, mag, moving, cylPivot;
+  if (real) {
+    info = real.info; root.add(real.root);
+    mag = real.mag;
+    if (!real.hasMag) { const mb = new Builder(); spec.mag(mb); mag.add(mb.build(mats)); }
+    moving = real.bolt; cylPivot = real.cyl;
+    root.userData.real = true; root.userData.adsFade = real.adsFade;
+  } else {
+    const b = new Builder();
+    info = spec.body(b, 'view');
+    root.add(b.build(mats));
+    mag = new THREE.Group();
+    const mb = new Builder(); spec.mag(mb);
+    mag.add(mb.build(mats));
+    mag.position.copy(info.magWell);
+    const mvb = new Builder(); spec.moving(mvb);
+    moving = new THREE.Group(); moving.add(mvb.build(mats)); moving.position.set(...(spec.movingPos ?? [0, 0, 0]));
+    cylPivot = spec.cylinder ? spec.cylinder(mats, Builder) : null;
+  }
   const optic = opticOf(id, info);
   // magazine / shell / speedloader (animated)
-  const mag = new THREE.Group(); mag.name = 'mag';
-  const mb = new Builder(); spec.mag(mb);
-  mag.add(mb.build(mats));
-  mag.position.copy(info.magWell);
+  mag.name = 'mag';
   mag.visible = !spec.magHidden;
   root.add(mag);
   // moving part: bolt carrier / slide / pump / bolt handle / hammer
-  const mvb = new Builder(); spec.moving(mvb);
-  const moving = new THREE.Group(); moving.add(mvb.build(mats)); moving.position.set(...(spec.movingPos ?? [0, 0, 0]));
   moving.userData.base = moving.position.clone();
   root.add(moving);
-  const cylPivot = spec.cylinder ? spec.cylinder(mats, Builder) : null;
   if (cylPivot) root.add(cylPivot);
   // optics
   if (optic.type === 'holo' || optic.type === 'dot') {
@@ -460,7 +474,7 @@ export function createWeaponModel(game, id = 'ar', { lod = 'world' } = {}) {
   };
   root.userData = {
     ...root.userData, id, muzzle, mag, bolt: moving, slide: id === 'pistol' ? moving : null, cyl: cylPivot, flash, port, optic,
-    sight: optic.sight.clone(), magWell: info.magWell.clone(),
+    sight: optic.sight.clone(), magWell: info.magWell.clone(), eye: info.eye,
     gripR: mkAnchor(info.gripR), gripL: mkAnchor(info.gripL), handR: info.handR, handL: info.handL, pouch: new THREE.Vector3(...info.pouch), boltHand: new THREE.Vector3(...info.boltHand), boltShift: new THREE.Vector3(...(info.boltShift ?? [0, 0.02, -0.08])),
   };
   root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; } });

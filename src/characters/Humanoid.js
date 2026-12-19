@@ -6,12 +6,15 @@ import { soldierMaterial } from './soldierMaterial.js';
 import { Animator } from './Animator.js';
 import { createRagdoll, RagdollManager } from './Ragdoll.js';
 import { createWeaponModel } from '../weapons/models.js';
+import { soldierTemplate, RealSoldierRig, preloadSoldier } from './RealSoldier.js';
+export { preloadSoldier };
 
 // Procedural modern soldier: one skinned mesh (2 LODs, shared geometry per variant, shared material per uniform
 // scheme), procedural animation (Animator), per-part sensor hitboxes on kinematic bodies, hit reactions and a
 // Rapier ragdoll on death. See CONTRACTS.md for the public API.
 
 const LOD_DIST = 34;
+const REAL_LOD_DIST = 16;
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _qi = new THREE.Quaternion();
 const _UP = new THREE.Vector3(0, 1, 0);
 const IDENT = new THREE.Matrix4();
@@ -36,19 +39,27 @@ export class Humanoid {
       inverses.push(new THREE.Matrix4().makeTranslation(-REST[i].x, -REST[i].y, -REST[i].z));
     }
     this.skeleton = new THREE.Skeleton(this.bones, inverses);
-    const ultra = game.perf?.quality === 'ultra';
-    const geo = soldierGeometry(this.variant, ultra);
-    const mat = soldierMaterial(game, this.variant % 3, ultra);
     this.meshes = [];
-    for (const [g, name] of [[geo.lod0, 'lod0'], [geo.lod1, 'lod1']]) {
-      const m = new THREE.SkinnedMesh(g, mat);
-      m.name = `soldier-${name}`;
-      m.bind(this.skeleton, IDENT);
-      m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.3);
-      m.castShadow = true; m.receiveShadow = true;
-      this.root.add(m); this.meshes.push(m);
+    const tpl = soldierTemplate(game);
+    this.real = null;
+    if (tpl) {
+      try { this.real = new RealSoldierRig(tpl, this.root, this.variant % 3); }
+      catch (e) { console.warn('[humanoid] real soldier instance failed, procedural fallback', e); this.real = null; }
     }
-    this.meshes[1].visible = false;
+    if (!this.real) {
+      const ultra = game.perf?.quality === 'ultra';
+      const geo = soldierGeometry(this.variant, ultra);
+      const mat = soldierMaterial(game, this.variant % 3, ultra);
+      for (const [g, name] of [[geo.lod0, 'lod0'], [geo.lod1, 'lod1']]) {
+        const m = new THREE.SkinnedMesh(g, mat);
+        m.name = `soldier-${name}`;
+        m.bind(this.skeleton, IDENT);
+        m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.3);
+        m.castShadow = true; m.receiveShadow = true;
+        this.root.add(m); this.meshes.push(m);
+      }
+      this.meshes[1].visible = false;
+    }
 
     // --- rifle
     this.rifle = null;
@@ -138,7 +149,8 @@ export class Humanoid {
     }
     this.anim.update(Math.min(dt, 0.1), st);
     const P = this.anim.pos, Q = this.anim.quat;
-    for (let i = 0; i < BONE_COUNT; i++) { this.bones[i].position.copy(P[i]); this.bones[i].quaternion.copy(Q[i]); }
+    if (this.real) this.real.apply(P, Q);
+    else for (let i = 0; i < BONE_COUNT; i++) { this.bones[i].position.copy(P[i]); this.bones[i].quaternion.copy(Q[i]); }
     if (this.rifle) { this.rifle.position.copy(this.anim.rifleP); this.rifle.quaternion.copy(this.anim.rifleQ); }
 
     // world pose + per-bone velocity
@@ -168,8 +180,14 @@ export class Humanoid {
     if (cam) {
       const d2 = cam.position.distanceToSquared(rp);
       const near = d2 < LOD_DIST * LOD_DIST;
-      this.meshes[0].visible = near; this.meshes[1].visible = !near;
+      this._setLod(d2);
     }
+  }
+
+  _setLod(d2) {
+    if (this.real) { this.real.setLod(d2 < REAL_LOD_DIST * REAL_LOD_DIST); return; }
+    const near = d2 < LOD_DIST * LOD_DIST;
+    this.meshes[0].visible = near; this.meshes[1].visible = !near;
   }
 
   getMuzzle(out = new THREE.Vector3()) {
@@ -195,7 +213,7 @@ export class Humanoid {
     if (!this.alive) return;
     this.alive = false;
     this._removeHitboxes();
-    this.meshes[0].visible = true; this.meshes[1].visible = false;
+    if (this.real) this.real.setLod(true); else { this.meshes[0].visible = true; this.meshes[1].visible = false; }
     try { this.ragdoll = createRagdoll(this.game, this, info); }
     catch (e) { console.error('[humanoid] ragdoll failed', e); this._disposeVisual(); }
   }
@@ -204,10 +222,15 @@ export class Humanoid {
   _applyWorldPose(wp, wq) {
     const rp = this.root.position.copy(wp[B.pelvis]);
     this.root.quaternion.identity();
-    for (let i = 0; i < BONE_COUNT; i++) { this.bones[i].position.subVectors(wp[i], rp); this.bones[i].quaternion.copy(wq[i]); }
+    if (this.real) {
+      const P = this.anim.pos, Q = this.anim.quat;
+      for (let i = 0; i < BONE_COUNT; i++) { P[i].subVectors(wp[i], rp); Q[i].copy(wq[i]); }
+      this.real.grip = 0.3;
+      this.real.apply(P, Q);
+    } else for (let i = 0; i < BONE_COUNT; i++) { this.bones[i].position.subVectors(wp[i], rp); this.bones[i].quaternion.copy(wq[i]); }
     // keep the LOD switch live for corpses
     const cam = this.game.camera;
-    if (cam) { const near = cam.position.distanceToSquared(rp) < LOD_DIST * LOD_DIST; this.meshes[0].visible = near; this.meshes[1].visible = !near; }
+    if (cam) this._setLod(cam.position.distanceToSquared(rp));
   }
 
   _onRagdollRemoved() { this.ragdoll = null; this._disposeVisual(); }

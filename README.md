@@ -1,7 +1,9 @@
 # MARKET STREET — a procedural browser FPS
 
 A playable first-person shooter inspired by modern Call of Duty, built with **Three.js r187**, **Rapier 0.21** physics
-and **Vite**. There are **no external assets**: every mesh, texture, animation and sound is generated in code at startup.
+and **Vite**. Surfaces use photo-scanned CC0 textures and a photographed HDRI sky from Poly Haven. Guns and soldiers are
+free CC-BY 4.0 models from Sketchfab (see [Credits](#credits)). Animation, sound, effects and the rest of the city are
+generated in code. If any asset fails to load, the game falls back to its procedural version.
 Hold a 120 m golden-hour souk street against waves of squad-based AI.
 
 | | |
@@ -153,3 +155,34 @@ After round 4, the weapons agent rebuilt the reload so the left hand swaps the m
 - **AI:** squad spacing averages 4.9–6.4 m while moving, but can briefly drop to 1–3 m. Navigation covers the ground floor only. No grenades.
 - **Ragdolls:** `tests/char_humanoid.test.mjs` fails about 1 run in 3. When 8 corpses are piled up, the last body is still moving at about 0.31 m/s at the 4 s check (the limit is 0.3). Nothing goes NaN or falls through the floor, and the other 7 are frozen.
 - **Frame rates:** no real-GPU fps was measured, because the build machine has no GPU. The budgets above are proxies.
+
+## Assets
+
+| Folder | Contents |
+|---|---|
+| `public/textures/` | 14 Poly Haven PBR sets as WebP: colour, OpenGL normal, and AO/roughness/metal packed into one map. 1k, plus 2k for the five largest surfaces on ultra. `manifest.json` records each set's real-world tile size, so tiling matches reality |
+| `public/hdri/` | Kloppenheim 06 (Pure Sky) HDRI, 2k. Used for the visible sky and for reflection and ambient lighting, rotated so its sun lines up with the shadow-casting sun |
+| `public/models/` | Guns and soldier as meshopt-compressed GLB with 2k WebP textures. Guns are pre-rotated so the muzzle points down −Z, scaled to real length and centred. The soldier faces −Z at 1.80 m. Licences are in `public/models/licenses/` |
+
+The raw Sketchfab downloads came to about 600 MB. After the pipeline (`gltf-transform optimize`, then a normalise step) the models total about 11 MB, and textures plus sky about 28 MB.
+
+Diagnostic switches: `?noscan` uses procedural textures only, and `?nohdri` uses the procedural sky.
+
+## Credits
+
+**3D models**, all CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), via Sketchfab:
+
+| Model | Author | Link |
+|---|---|---|
+| Sand soldier (outdated) | buh | https://sketchfab.com/3d-models/sand-soldier-outdated-98e1431914c1408f958d9c694352cc92 |
+| M16 Assault Rifle | Mateusz Woliński | https://sketchfab.com/3d-models/m16-assault-rifle-339d0f7b21024387853dd926a5d51b50 |
+| HK MP5 SMG | dani-zzz | https://sketchfab.com/3d-models/hk-mp5-smg-fad0226e1dcf4af180f707a5509d3a4e |
+| Remington 870 Shotgun | Milin Andrei | https://sketchfab.com/3d-models/remington-870-shotgun-6db0ad4764d14eee8f063eea3600071b |
+| Hunting Rifle | Charlie Tinley | https://sketchfab.com/3d-models/hunting-rifle-5df7cc598b134b1cb19d41669df05c4b |
+| RPK-16 | 42manako | https://sketchfab.com/3d-models/rpk-16-700a3bdda1c1464db970b0f5555ba07d |
+| G19 Pistol, Game Ready, Free version | Rotuma | https://sketchfab.com/3d-models/g19-pistol-game-ready-free-version-e3412d9803f04bdaa97ad9b68ed665d7 |
+| GameReady: Colt Python Revolver | HYQQM | https://sketchfab.com/3d-models/gameready-colt-python-revolver-3def6e3980e64dfa832f298004ce1b94 |
+
+All models were changed for this game: they were rescaled, re-oriented and recompressed, and the pistol was cut out of its display set. In game the guns carry fictional names.
+
+**Textures and HDRI**, CC0, from [Poly Haven](https://polyhaven.com). No credit is required, but thanks to Rob Tuytel, Dimitrios Savva, Rico Cilliers, Dario Barresi, Charlotte Baglioni, Jenelle van Heerden, Amal Kumar, Greg Zaal and Jarod Guest.

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WEAPONS, ALL_WEAPONS, PRIMARIES, SECONDARIES } from './defs.js';
 import { loadLoadout, saveLoadout } from './loadout.js';
+import { loadRealGuns } from './real.js';
 import { createWeaponModel, setWeaponEnv, weaponMaterials } from './models.js';
 import { Arm, buildHand, setArmEnv, armMaterials } from './arms.js';
 
@@ -17,13 +18,13 @@ const D2R = Math.PI / 180;
 
 const POSE = {
   ar: {
-    hip: { p: [0.122, -0.134, -0.31], r: [0.0, 0.17, -0.12] }, vmFov: 57,
+    hip: { p: [0.13, -0.15, -0.35], r: [0.0, 0.17, -0.12] }, vmFov: 57,
     eye: 0.165,                       // reticle distance from the eye in ADS (sets the holo window size)
     sprint: { p: [0.07, -0.135, -0.3], r: [-0.32, 0.55, 0.38] },
     lower: { p: [0.02, -0.28, -0.22], r: [-0.9, 0.2, 0.3] },
   },
   smg: {
-    hip: { p: [0.104, -0.112, -0.26], r: [0.0, 0.17, -0.12] }, vmFov: 57, eye: 0.2,
+    hip: { p: [0.115, -0.14, -0.3], r: [0.0, 0.17, -0.12] }, vmFov: 57, eye: 0.2,
     sprint: { p: [0.07, -0.13, -0.27], r: [-0.32, 0.55, 0.38] }, lower: { p: [0.02, -0.28, -0.22], r: [-0.9, 0.2, 0.3] },
   },
   shotgun: {
@@ -31,11 +32,11 @@ const POSE = {
     sprint: { p: [0.07, -0.135, -0.28], r: [-0.34, 0.55, 0.38] }, lower: { p: [0.02, -0.28, -0.22], r: [-0.9, 0.2, 0.3] },
   },
   sniper: {
-    hip: { p: [0.122, -0.13, -0.29], r: [0.0, 0.14, -0.1] }, vmFov: 57, eye: 0.16,
+    hip: { p: [0.13, -0.155, -0.38], r: [0.0, 0.14, -0.1] }, vmFov: 57, eye: 0.16,
     sprint: { p: [0.07, -0.135, -0.29], r: [-0.34, 0.55, 0.38] }, lower: { p: [0.02, -0.3, -0.22], r: [-0.9, 0.2, 0.3] },
   },
   lmg: {
-    hip: { p: [0.13, -0.15, -0.31], r: [0.0, 0.15, -0.1] }, vmFov: 57, eye: 0.21,
+    hip: { p: [0.13, -0.158, -0.36], r: [0.0, 0.15, -0.1] }, vmFov: 57, eye: 0.21,
     sprint: { p: [0.07, -0.15, -0.3], r: [-0.3, 0.5, 0.34] }, lower: { p: [0.02, -0.3, -0.22], r: [-0.9, 0.2, 0.3] },
   },
   revolver: {
@@ -161,6 +162,17 @@ export class WeaponSystem {
   get reserve() { return this.inventory[this.currentId].reserve; }
   get reloading() { return this.state === 'reload'; }
   get weaponName() { return this.def.name; }
+  /** load the real gun models, then rebuild any procedural viewmodels already created */
+  async preload() {
+    await loadRealGuns(this.game);
+    for (const id of Object.keys(this.models)) {
+      this.gunPivot.remove(this.models[id]);
+      this.armR.hand.remove(this.hands[id].R); this.armL.hand.remove(this.hands[id].L);
+    }
+    this.models = {}; this.hands = {}; this._popMats = null;
+    for (const id of this.loadout) this._ensure(id);
+    this._equip(this.currentId, true);
+  }
   /** build viewmodel + hands for a weapon id on first use */
   _ensure(id) {
     if (this.models[id]) return this.models[id];
@@ -281,8 +293,8 @@ export class WeaponSystem {
       for (const k of r.magKeys) { k[1] *= 1.4; k[2] *= 1.1; }
     }
     if (id === 'revolver') { // cylinder out, tip muzzle up, speedloader in, flick closed
-      r.keys = [[0, 0, 0, 0, 0, 0, 0], [0.4, -0.05, 0.07, 0.0, 0.55, 0.2, 0.35], [M1 + 0.08, -0.05, 0.085, 0.0, 0.75, 0.2, 0.3],
-        [M1 + 0.3, -0.05, 0.06, 0.0, 0.1, 0.25, 0.35], [M2 + 0.1, -0.05, 0.065, 0.0, 0.12, 0.25, 0.3], [M2 + 0.3, -0.03, 0.04, 0, 0.05, 0.15, -0.1], [D - 0.02, 0, 0, 0, 0, 0, 0], [D + 1, 0, 0, 0, 0, 0, 0]];
+      r.keys = [[0, 0, 0, 0, 0, 0, 0], [0.4, -0.04, 0.03, -0.06, 0.35, 0.2, 0.3], [M1 + 0.08, -0.04, 0.04, -0.06, 0.5, 0.2, 0.25],
+        [M1 + 0.3, -0.04, 0.03, -0.06, 0.08, 0.25, 0.3], [M2 + 0.1, -0.04, 0.035, -0.06, 0.1, 0.25, 0.25], [M2 + 0.3, -0.03, 0.04, 0, 0.05, 0.15, -0.1], [D - 0.02, 0, 0, 0, 0, 0, 0], [D + 1, 0, 0, 0, 0, 0, 0]];
       r.magKeys = [[0, -0.05, -0.25, 0.1, -0.5, 0, 0], [M1 + 0.1, -0.05, -0.25, 0.1, -0.5, 0, 0], [M2 - 0.3, -0.004, -0.004, 0.06, 0, 0, 0],
         [M2 - 0.05, 0, 0, 0.012, 0, 0, 0], [M2, 0, 0, 0, 0, 0, 0], [D + 1, 0, 0, 0, 0, 0, 0]];
       r.swing = [[0, 0], [0.28, 0], [0.45, 1.25], [M2 + 0.15, 1.25], [M2 + 0.3, 0], [D + 1, 0]];
@@ -628,7 +640,7 @@ export class WeaponSystem {
     // base pose: hip <-> ads, then sprint, then lower/raise
     const a = this.ads;
     const sight = ud.sight;
-    const ax = -sight.x, ay = -sight.y, az = -P.eye - sight.z;
+    const ax = -sight.x, ay = -sight.y, az = -(ud.eye ?? P.eye) - sight.z;
     let px = THREE.MathUtils.lerp(P.hip.p[0], ax, a), py = THREE.MathUtils.lerp(P.hip.p[1], ay, a), pz = THREE.MathUtils.lerp(P.hip.p[2], az, a);
     let rx = P.hip.r[0] * (1 - a), ry = P.hip.r[1] * (1 - a), rz = P.hip.r[2] * (1 - a);
     // crouch: slight cant
@@ -693,6 +705,7 @@ export class WeaponSystem {
       if (r?.swing) { sw = 0; const k = r.swing; for (let i = 1; i < k.length; i++) if (r.t <= k[i][0]) { sw = k[i - 1][1] + (k[i][1] - k[i - 1][1]) * ease5((r.t - k[i - 1][0]) / (k[i][0] - k[i - 1][0])); break; } }
       ud.cyl.rotation.z = sw;
     }
+    if (ud.adsFade) { const op = a >= 0.5 ? 0 : 1 - ease(a / 0.5); if (ud._fadeOp !== op) { ud._fadeOp = op; ud.adsFade.traverse((o) => { if (o.isMesh) { o.material.opacity = op; o.visible = op > 0.001; } }); } }
     // muzzle flash timer
     if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) ud.flash.visible = false; }
 
