@@ -3,6 +3,7 @@ import { Events } from './Events.js';
 import { Input } from './Input.js';
 import { Physics } from './Physics.js';
 import { makeRng } from './rng.js';
+import { Assets } from './Assets.js';
 
 import { Materials } from '../fx/Materials.js';
 import { Lighting } from '../fx/Lighting.js';
@@ -79,6 +80,7 @@ export class Game {
 
   async init() {
     // Order matters: materials/lighting before map; map before player/AI; ballistics before weapons/AI.
+    this.assets = new Assets(this);
     this.perf = new Perf(this);
     this.materials = new Materials(this);
     this.lighting = new Lighting(this);
@@ -92,7 +94,8 @@ export class Game {
     this.post = new PostFX(this);
     for (const s of [this.perf, this.lighting, this.audio, this.world, this.ballistics, this.player,
       this.weapons, this.hud, this.ai, this.post]) if (s) this.addSystem(s);
-    await Promise.all([this.materials.ready?.(), this.lighting.loadSky?.()]);
+    // async asset phase: scanned textures, HDRI sky, and any system preload() (real gun / soldier models)
+    await Promise.all([this.materials.ready?.(), this.lighting.loadSky?.(), ...this.systems.map((sys) => sys.preload?.())]);
     this.applyDebugCamera();
     this.events.emit('game:ready', {});
   }

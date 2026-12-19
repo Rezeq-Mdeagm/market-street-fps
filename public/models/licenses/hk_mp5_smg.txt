@@ -1,0 +1,11 @@
+Model Information:
+* title:	HK MP5 SMG
+* source:	https://sketchfab.com/3d-models/hk-mp5-smg-fad0226e1dcf4af180f707a5509d3a4e
+* author:	dani-zzz (https://sketchfab.com/dani-zzz)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "HK MP5 SMG" (https://sketchfab.com/3d-models/hk-mp5-smg-fad0226e1dcf4af180f707a5509d3a4e) by dani-zzz (https://sketchfab.com/dani-zzz) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

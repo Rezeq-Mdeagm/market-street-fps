@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><title>model viewer</title>
+<style>body{margin:0;background:#222;color:#fff;font:13px monospace}#i{position:fixed;left:6px;top:4px;white-space:pre}</style></head>
+<body><div id="i"></div><script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const q = new URLSearchParams(location.search), name = q.get('m');
+const W = 1500, H = 500, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.setScissorTest(true); document.body.appendChild(r.domElement);
+r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
+const s = new THREE.Scene(); s.background = new THREE.Color(0x3a3f46);
+s.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2)); const d = new THREE.DirectionalLight(0xffffff, 2.5); d.position.set(2, 3, 4); s.add(d);
+const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const g = await gl.loadAsync(`/models/${name}.glb`); const m = g.scene; s.add(m);
+m.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(m), c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3());
+const ext = Math.max(z.x, z.y, z.z) * 0.6;
+s.add(new THREE.AxesHelper(ext * 1.2)); s.add(new THREE.Box3Helper(b, 0xffff00));
+const nodes = []; m.traverse((o) => { if (o.isMesh) nodes.push(o.name); });
+document.getElementById('i').textContent = `${name}  size=${z.toArray().map((v) => v.toFixed(3))}  min=${b.min.toArray().map((v) => v.toFixed(3))}  max=${b.max.toArray().map((v) => v.toFixed(3))}\nmeshes: ${nodes.slice(0, 12).join(', ')}\nviews: [+X side: Z right, Y up] [+Y top: X right, Z down] [+Z front: X right, Y up]   axes: X red, Y green, Z blue`;
+const views = [[new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0)], [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1)], [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)]];
+views.forEach(([dir, up], i) => {
+  const cam = new THREE.OrthographicCamera(-ext, ext, ext, -ext, 0.001, ext * 20); cam.position.copy(c).addScaledVector(dir, ext * 5); cam.up.copy(up); cam.lookAt(c);
+  r.setViewport(i * H, 0, H, H); r.setScissor(i * H, 0, H, H); r.render(s, cam);
+});
+window.__done = true;
+</script></body></html>
