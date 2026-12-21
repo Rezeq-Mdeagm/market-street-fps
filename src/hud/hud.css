@@ -25,7 +25,7 @@
 
 /* ---------- crosshair */
 .h-cross { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity 90ms linear; }
-.h-cross i { position: absolute; background: var(--hud-white); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); border-radius: 1px; will-change: transform; }
+.h-cross i { position: absolute; background: var(--hud-white); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 0 6px rgba(255, 214, 140, 0.35); border-radius: 1px; will-change: transform; }
 .h-cross i.u, .h-cross i.d { width: 2px; height: 9px; left: -1px; }
 .h-cross i.l, .h-cross i.r { width: 9px; height: 2px; top: -1px; }
 .h-cross i.u { top: -9px; } .h-cross i.d { top: 0; } .h-cross i.l { left: -9px; } .h-cross i.r { left: 0; }

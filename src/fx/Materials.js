@@ -165,7 +165,7 @@ export class Materials {
     const resScale = p?.has?.('texres') ? Number(p.get('texres')) : (q === 'low' ? 0.5 : q === 'medium' ? 0.75 : 1);
     // ultra: hero surfaces (most screen area) at 2048^2, everything else as high
     this.heroScale = q === 'ultra' && !p?.has?.('texres') ? 2 : 1;
-    this.gen = new TexGen(game.renderer, { resScale, anisotropy: q === 'low' ? 4 : 8, seed: Number(p?.get?.('seed') ?? 1337) });
+    this.gen = new TexGen(game.renderer, { resScale, anisotropy: q === 'low' ? 4 : q === 'medium' ? 8 : 16, seed: Number(p?.get?.('seed') ?? 1337) });
     this.genLog = [];
     const macro = this._bake('__macro', 0);
     macro.map.anisotropy = 1;

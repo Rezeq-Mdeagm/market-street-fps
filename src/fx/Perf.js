@@ -16,6 +16,7 @@ export class Perf {
     this.renderMs = new Float32Array(N);  // JS-side render submit time
     this.i = 0; this.count = 0;
     this._acc = 0; this._slowSecs = 0; this._fastSecs = 0; this._lastSwitch = 0;
+    this.renderScale = 1; this._scaleCooldown = 0;   // dynamic resolution: first line of defence before preset drops
     this.overlay = null;
     if (p?.get?.('perf') === '1' && typeof document !== 'undefined') {
       const el = document.createElement('div');
@@ -69,9 +70,15 @@ export class Perf {
     this._acc = 0;
     const ms = this._avg(this.frameMs, Math.min(this.count, 60));
     this._lastSwitch += 1;
-    if (ms > 21) { this._slowSecs++; this._fastSecs = 0; } else if (ms < 11) { this._fastSecs++; this._slowSecs = 0; } else { this._slowSecs = 0; this._fastSecs = 0; }
+    if (ms > 19.5) { this._slowSecs++; this._fastSecs = 0; } else if (ms < 11) { this._fastSecs++; this._slowSecs = 0; } else { this._slowSecs = 0; this._fastSecs = 0; }
     const qi = QUALITIES.indexOf(this.quality);
-    if (this._slowSecs >= 4 && qi > 0 && this._lastSwitch > 5) { this.setQuality(QUALITIES[qi - 1]); this._slowSecs = 0; this._lastSwitch = 0; }
+    this._scaleCooldown = Math.max(0, this._scaleCooldown - 1);
+    if (this._slowSecs >= 2 && this.renderScale > 0.7 && this._scaleCooldown === 0) {
+      this._setRenderScale(Math.max(0.7, this.renderScale - 0.15)); this._slowSecs = 0; this._scaleCooldown = 3;
+    } else if (this._slowSecs >= (this.renderScale <= 0.71 ? 3 : 4) && qi > 0 && this._lastSwitch > 5) { this.setQuality(QUALITIES[qi - 1]); this._slowSecs = 0; this._lastSwitch = 0; }
+    else if (this._fastSecs >= 8 && this.renderScale < 1 && this._scaleCooldown === 0) {
+      this._setRenderScale(Math.min(1, this.renderScale + 0.15)); this._fastSecs = 0; this._scaleCooldown = 5;
+    }
     // only climb back if we are very fast for a long time (avoid oscillation)
     else if (this._fastSecs >= 20 && qi < QUALITIES.length - 1 && this._lastSwitch > 20 && (QUALITIES[qi + 1] !== 'ultra' || this._ultraOk)) { this.setQuality(QUALITIES[qi + 1]); this._fastSecs = 0; this._lastSwitch = 0; }
   }
@@ -79,14 +86,24 @@ export class Perf {
   setQuality(q) {
     if (!QUALITIES.includes(q) || q === this.quality) return;
     this.quality = q;
+    this.renderScale = 1;   // fresh preset starts at full resolution; dynamic scaling re-engages if needed
     const g = this.game;
     const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
-    g.renderer.setPixelRatio(q === 'ultra' ? Math.min(dpr, 2) : q === 'high' ? Math.min(dpr, 1.5) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1) * 0.8);
+    g.renderer.setPixelRatio(Perf.basePixelRatio(q, dpr) * this.renderScale);
     g.lighting?.setQuality?.(q);
     g.post?.setQuality?.(q);
     g.resize?.();
     console.info(`[fx] quality -> ${q}`);
     for (const fn of this._listeners) fn(q);
+  }
+  static basePixelRatio(q, dpr) { return q === 'ultra' ? Math.min(dpr, 2) : q === 'high' ? Math.min(dpr, 1.5) : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1) * 0.8; }
+  _setRenderScale(v) {
+    if (Math.abs(v - this.renderScale) < 0.001) return;
+    this.renderScale = v;
+    const dpr = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
+    this.game.renderer.setPixelRatio(Perf.basePixelRatio(this.quality, dpr) * v);
+    this.game.resize?.();
+    console.info(`[fx] render scale -> ${v.toFixed(2)}`);
   }
   onQuality(fn) { this._listeners.push(fn); }
 
@@ -100,7 +117,7 @@ export class Perf {
       renderMs: +this._avg(this.renderMs).toFixed(2),
       calls: this.lastCalls ?? r.render.calls, tris: this.lastTris ?? r.render.triangles,
       geometries: r.memory.geometries, textures: r.memory.textures, programs: r.programs?.length ?? 0,
-      quality: this.quality, adaptive: this.adaptive,
+      quality: this.quality, adaptive: this.adaptive, renderScale: +this.renderScale.toFixed(2),
     };
   }
 

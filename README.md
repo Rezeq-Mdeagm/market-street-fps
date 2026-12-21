@@ -75,7 +75,7 @@ defines every cross-subsystem API and event. Each subsystem was built by a separ
 | `src/player/` | Rapier kinematic character controller: walk, sprint, crouch, slide, jump, vault/mantle, lean, camera rig with recoil recovery and shake, health and regen, death and respawn |
 | `src/characters/` | Procedural soldiers in 3 uniform variants, procedural locomotion and aiming, per-bone hitboxes (head/neck/torso/pelvis/arm/leg), hit reactions, Rapier ragdolls with joint constraints (capped at 8) |
 | `src/ai/` | Navigation grid built from physics queries, time-sliced A* with path smoothing, cover scoring checked against the threat's line of sight, perception with a reaction delay, 3–4-soldier squads with anchor/flanker roles and spacing, wave director and scoring |
-| `src/fx/` | Seamless PBR textures baked on the GPU (21 materials), golden-hour sun and sky with environment lighting, height fog, a player-following shadow map, half-res AO, bloom, colour grade, SMAA/FXAA, fully synthesized WebAudio (layered gunshots, street and room reverb, 3D enemy fire, whiz/crack, foley, ambience), adaptive quality |
+| `src/fx/` | Seamless PBR textures baked on the GPU (21 materials), golden-hour sun and sky with environment lighting, height fog, a player-following shadow map, half-res AO, bloom, colour grade, SMAA/FXAA, fully synthesized WebAudio (layered gunshots, street and room reverb, 3D enemy fire, whiz/crack, foley, ambience), living atmosphere (golden dust motes, circling swifts, rooftop smoke), adaptive quality with dynamic resolution |
 
 ## Testing
 
@@ -118,6 +118,20 @@ Trade-offs made for frame rate:
 - **Pooling everywhere:** projectiles, tracers, 150 decals, particles, 4 flash lights, 48 audio voices with per-category caps, 8 ragdolls.
 - **Startup cost buys zero downloads.** Texture baking takes about 2.3 s and audio synthesis about 4 s (in chunks after the first click) on the 2-core build machine.
 - **AI navigates the ground floor only.** Upper floors are player-only vantage points. Pathfinding is time-sliced to about 1 ms per frame and line-of-sight checks are staggered.
+
+
+## Atmosphere & performance upgrade
+
+- **Living air:** golden dust motes drift through the sun shafts around the camera (GPU-wrapped, one draw call),
+  a kettle of swifts circles a thermal above the rooftops with shader-flapped wings, and slow smoke columns rise
+  from rooftops and wrecks. All procedural and deterministic from `?seed=`; counts scale with quality and vanish on low.
+- **Richer grade:** local-contrast clarity in the grade pass, stronger split-tone (cool shadows / warm highlights),
+  deeper AO and bloom, subtle chromatic aberration on high/ultra, and sun shafts now run on high as well as ultra.
+- **Warmer light:** hotter golden-hour sun and sky glow, denser cirrus, stronger hemisphere bounce and height haze,
+  and 16x anisotropic filtering on high/ultra so street textures stay sharp at grazing angles.
+- **Faster under load:** dynamic resolution scaling (1.0 -> 0.85 -> 0.70) reacts within ~2 s of sustained slow frames
+  before any quality preset is dropped, and shadow-map updates are throttled on medium (every 2nd frame) and low
+  (every 3rd), the single biggest GPU saving on weaker hardware. `?perf=1` shows the current render scale.
 
 ## Visual review status (honest)
 

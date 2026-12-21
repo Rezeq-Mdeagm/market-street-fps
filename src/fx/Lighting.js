@@ -8,8 +8,8 @@ import { makeRng } from '../core/rng.js';
 const SUN_EL = THREE.MathUtils.degToRad(23);
 const SUN_AZ = THREE.MathUtils.degToRad(42);     // from +Z toward +X
 export const SUN_DIR = new THREE.Vector3(Math.sin(SUN_AZ) * Math.cos(SUN_EL), Math.sin(SUN_EL), Math.cos(SUN_AZ) * Math.cos(SUN_EL)).normalize();
-const SUN_COLOR = new THREE.Color(1.0, 0.70, 0.44);
-const SUN_INTENSITY = 9.0;
+const SUN_COLOR = new THREE.Color(1.0, 0.66, 0.40);
+const SUN_INTENSITY = 9.6;
 
 const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})`;
 const c3 = (c) => `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`;
@@ -27,7 +27,7 @@ vec3 fxSkyBase(vec3 rd){
   // warm haze band low on the horizon all around
   col = mix(col, ${c3(SKY_HORIZON)} * 1.05, exp(-h * 14.0) * 0.6);
   // mie glow around the sun
-  col += ${c3(SKY_SUNGLOW)} * (pow(mu, 6.0) * 0.55 + pow(mu, 48.0) * 1.2) * (0.5 + 0.5 * exp(-h * 3.0));
+  col += ${c3(SKY_SUNGLOW)} * (pow(mu, 6.0) * 0.7 + pow(mu, 48.0) * 1.5 + pow(mu, 350.0) * 2.2) * (0.5 + 0.5 * exp(-h * 3.0));
   return col;
 }
 `;
@@ -59,7 +59,7 @@ void main(){
     float c = sfbm(cp * vec2(1.0, 2.2));
     c = smoothstep(0.52, 0.85, c) * smoothstep(0.0, 0.25, rd.y);
     vec3 cc = mix(vec3(0.95, 0.72, 0.55), vec3(1.6, 1.0, 0.6), pow(max(mu, 0.0), 4.0));
-    col = mix(col, cc * (0.75 + 0.25 * rd.y), c * 0.55);
+    col = mix(col, cc * (0.8 + 0.3 * rd.y), c * 0.68);
   }
   // sun disc (HDR for bloom) — clamped in env bake
   float disc = smoothstep(0.99975, 0.99988, mu);
@@ -121,7 +121,7 @@ export class Lighting {
     this.rng = makeRng(Number(game.params?.get?.('seed') ?? 1337) + 101); // cosmetic only, keeps game.rng deterministic
     this.quality = game.perf?.quality ?? 'high';
 
-    scene.fog = new THREE.FogExp2(SKY_HORIZON.clone(), 0.0024); // density used linearly by fxFog
+    scene.fog = new THREE.FogExp2(SKY_HORIZON.clone(), 0.0027); // density used linearly by fxFog
     scene.background = null;
 
     // --- sun
@@ -161,10 +161,10 @@ export class Lighting {
     this.envRT = pmrem.fromScene(envScene, 0, 0.1, 200, { size: 128 });
     pmrem.dispose(); envMat.dispose();
     scene.environment = this.envRT.texture;
-    scene.environmentIntensity = 0.75;
+    scene.environmentIntensity = 0.82;
     // shade fill: sky/ground hemisphere (+ ~30% indirect) and a weak camera-relative fill so dark albedo
     // (characters, first-person viewmodel) still reads in shadow. Neither casts shadows.
-    this.hemi = new THREE.HemisphereLight(0xa9c1dc, 0x7d6449, 0.55);
+    this.hemi = new THREE.HemisphereLight(0xa9c1dc, 0x8a6a4a, 0.62);
     scene.add(this.hemi);
     this.camFill = new THREE.DirectionalLight(0xe2e8f4, 0.45);
     this.camFill.castShadow = false;
@@ -334,6 +334,11 @@ export class Lighting {
   /** Camera-dependent work right before rendering (shadow frustum follow + texel snapping, view-space bulbs, sky). */
   preRender(camera) {
     camera.updateMatrixWorld();
+    const sm = this.game.renderer.shadowMap;
+    this._shadowFrame = (this._shadowFrame ?? 0) + 1;
+    const every = this.quality === 'low' ? 3 : this.quality === 'medium' ? 2 : 1;
+    sm.autoUpdate = false;
+    sm.needsUpdate = every === 1 || this._shadowFrame % every === 0;
     const cp = camera.position;
     // centre the shadow box ahead of the camera along its view direction (xz)
     camera.getWorldDirection(this._tmp);

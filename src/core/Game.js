@@ -10,6 +10,7 @@ import { Lighting } from '../fx/Lighting.js';
 import { PostFX } from '../fx/PostFX.js';
 import { AudioEngine } from '../fx/Audio.js';
 import { Perf } from '../fx/Perf.js';
+import { Atmosphere } from '../fx/Atmosphere.js';
 import { buildMap } from '../world/Map.js';
 import { Ballistics } from '../weapons/Ballistics.js';
 import { WeaponSystem } from '../weapons/WeaponSystem.js';
@@ -92,9 +93,10 @@ export class Game {
     this.weapons = new WeaponSystem(this);
     this.hud = new HUD(this);
     this.ai = new AIDirector(this);
+    this.atmosphere = new Atmosphere(this);
     this.post = new PostFX(this);
     for (const s of [this.perf, this.lighting, this.audio, this.world, this.ballistics, this.player,
-      this.weapons, this.hud, this.ai, this.post]) if (s) this.addSystem(s);
+      this.weapons, this.hud, this.ai, this.atmosphere, this.post]) if (s) this.addSystem(s);
     // async asset phase: scanned textures, HDRI sky, and any system preload() (real gun / soldier models)
     await Promise.all([this.materials.ready?.(), this.lighting.loadSky?.(), ...this.systems.map((sys) => sys.preload?.())]);
     this.applyDebugCamera();

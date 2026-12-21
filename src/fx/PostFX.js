@@ -257,7 +257,7 @@ const GRADE_FRAG = /* glsl */`
 uniform sampler2D tDiffuse; uniform sampler2D tAO; uniform sampler2D tBloom;
 uniform float uAO; uniform float uBloom; uniform float uExposure; uniform float uTime; uniform vec2 uRes;
 uniform float uGrain; uniform float uVignette; uniform float uCA; uniform float uSat; uniform float uContrast;
-uniform float uHurt; uniform float uFlash; uniform float uPulse;
+uniform float uHurt; uniform float uFlash; uniform float uPulse; uniform float uClarity;
 uniform sampler2D tAdapt; uniform float uAuto; uniform float uKey; uniform sampler2D tShaft; uniform float uShaft; uniform vec3 uShaftCol;
 uniform vec3 uToeTint; uniform vec3 uShadowTint; uniform vec3 uHighTint;
 varying vec2 vUv;
@@ -276,6 +276,14 @@ void main(){
     vec2 off = dc * r2 * uCA;
     col = vec3(texture2D(tDiffuse, vUv - off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + off).b);
   } else col = texture2D(tDiffuse, vUv).rgb;
+  if (uClarity > 0.0) {
+    // local contrast: unsharp against a 4-tap neighbourhood (micro-detail without haloing edges)
+    vec2 px = 1.6 / uRes;
+    vec3 blur = (texture2D(tDiffuse, vUv + vec2(px.x, 0.)).rgb + texture2D(tDiffuse, vUv - vec2(px.x, 0.)).rgb
+               + texture2D(tDiffuse, vUv + vec2(0., px.y)).rgb + texture2D(tDiffuse, vUv - vec2(0., px.y)).rgb) * 0.25;
+    col += (col - blur) * uClarity;
+    col = max(col, 0.0);
+  }
   if (uAO > 0.0) { float ao = texture2D(tAO, vUv).r; col *= mix(1.0, ao, uAO); }
   if (uBloom > 0.0) col += texture2D(tBloom, vUv).rgb * uBloom;
   if (uShaft > 0.0) col += texture2D(tShaft, vUv).rgb * uShaftCol * uShaft;
@@ -311,10 +319,10 @@ class GradePass extends Pass {
     super();
     this.mat = fsMat(GRADE_FRAG, {
       tDiffuse: { value: null }, tAO: { value: null }, tBloom: { value: null }, uAO: { value: 0 }, uBloom: { value: 0 },
-      uExposure: { value: 0.8 }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.022 },
-      uVignette: { value: 0.2 }, uCA: { value: 0.0 }, uSat: { value: 0.97 }, uContrast: { value: 0.1 }, uHurt: { value: 0 }, uFlash: { value: 0 }, uPulse: { value: 0 },
+      uExposure: { value: 0.84 }, uClarity: { value: 0.35 }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.022 },
+      uVignette: { value: 0.26 }, uCA: { value: 0.0 }, uSat: { value: 1.03 }, uContrast: { value: 0.15 }, uHurt: { value: 0 }, uFlash: { value: 0 }, uPulse: { value: 0 },
       // neutral photographic grade (MWII-like): near-neutral split tone with only a hint of warmth in highlights
-      uShadowTint: { value: new THREE.Vector3(0.985, 1.0, 1.02) }, uHighTint: { value: new THREE.Vector3(1.025, 1.0, 0.965) },
+      uShadowTint: { value: new THREE.Vector3(0.97, 1.0, 1.045) }, uHighTint: { value: new THREE.Vector3(1.045, 1.0, 0.945) },
       uToeTint: { value: new THREE.Vector3(0.008, 0.009, 0.011) },
       tAdapt: { value: null }, uAuto: { value: 1 }, uKey: { value: 0.15 }, tShaft: { value: null }, uShaft: { value: 0 },
       uShaftCol: { value: new THREE.Vector3(1.0, 0.78, 0.55) },
@@ -374,14 +382,15 @@ export class PostFX {
     const ul = q === 'ultra', hi = q === 'high' || ul, lo = q === 'low';
     this.ao.enabled = hi; this.ao.setMode(ul);
     this.adapt.enabled = !lo;
-    this.shafts.enabled = ul;
+    this.shafts.enabled = hi;
     this.bloom.enabled = !lo;
     this.smaa.enabled = hi;
     this.fxaa.enabled = !hi;
     const u = this.grade.mat.uniforms;
-    u.uAO.value = ul ? 0.95 : hi ? 0.8 : 0;
-    u.uBloom.value = lo ? 0 : 0.07;
-    u.uCA.value = ul ? 0.004 : 0;
+    u.uAO.value = ul ? 1.0 : hi ? 0.88 : 0;
+    u.uBloom.value = lo ? 0 : ul ? 0.11 : 0.09;
+    u.uCA.value = ul ? 0.005 : hi ? 0.0025 : 0;
+    u.uClarity.value = lo ? 0 : ul ? 0.5 : hi ? 0.38 : 0.22;
     u.uGrain.value = lo ? 0.0 : 0.014;
     u.uAuto.value = lo ? 0 : 1;
     u.tAdapt.value = this.adapt.texture;
@@ -421,7 +430,7 @@ export class PostFX {
       const on = facing > 0 ? Math.min(1, Math.max(0, (facing - 0.15) / 0.5)) : 0;
       this.shafts.strength = on;
       this.shafts.mat.uniforms.uSun.value.set(this._sunNdc.x * 0.5 + 0.5, this._sunNdc.y * 0.5 + 0.5);
-      u.uShaft.value = on * 0.55;
+      u.uShaft.value = on * (this.quality === 'ultra' ? 0.6 : 0.42);
     } else { this.shafts.strength = 0; u.uShaft.value = 0; }
     u.uTime.value = this._time; u.uHurt.value = this._hurt; u.uPulse.value = Math.min(1, (this._pulse ?? 0) * this._hurt); u.uFlash.value = this._flash;
     // AA pass is the last enabled pass -> renders to screen
