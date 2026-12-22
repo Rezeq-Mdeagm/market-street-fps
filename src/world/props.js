@@ -17,13 +17,13 @@ export const K = {
   jersey: mk('concrete', { color: 0xc6c0b2 }), concrete: mk('concrete'), trim: mk('concrete', { color: 0xd8cdb5 }),
   stone: mk('concrete', { color: 0x9a8f7e }), sand: mk('fabric', { color: 0xa89470 }), canvas: mk('fabric', { color: 0x8a8063 }),
   cardboard: mk('cardboard'), dirt: mk('dirt'), rubble: mk('concrete', { color: 0xa79d8b }), rubbleDark: mk('concrete', { color: 0x7c7366 }),
-  leaf: mk('fabric', { color: 0x6a8a36 }), leafDark: mk('fabric', { color: 0x55722c }), terracotta: mk('plaster_painted', { color: 0xa65a3a }),
+  leaf: mk('fabric', { color: 0x4f6a38 }), leafDark: mk('fabric', { color: 0x38502c }), terracotta: mk('plaster_painted', { color: 0xa65a3a }),
   glass: mk('glass'), dark: mk('plaster_painted', { color: 0x1b1916 }), trash: mk('plastic', { color: 0x1a1b1c }),
   tile: mk('tile'), paper: mk('plaster_painted', { color: 0xa8a294 }),
 };
-export const AWNING = [0xa63a2c, 0xe8dfc8, 0x2f6a8a, 0xd0a03a, 0x3f7a4a, 0x7a3c5a];
-export const awn = (c) => mk('fabric', { color: c });
-export const CAR_COLORS = [0xd8d6cf, 0x8c1f1a, 0x24476b, 0x9a9a94, 0xc9b78a, 0x2c2c2c, 0xe1d14a];
+export const AWNING = [0xc22440, 0xf0e2c4, 0x0f7a72, 0xe09a1f, 0x1d8a4e, 0x7430a0, 0x2456a8]; // jewel tones (ruby/cream/teal/amber/emerald/purple/sapphire)
+export const awn = (c) => mk('awning', { color: c });
+export const CAR_COLORS = [0xcac8c0, 0x7c1a16, 0x1e3c5e, 0x8a8a84, 0xb8a67c, 0x24262a, 0x6a7a8a];
 
 const GC = new Map();
 function cached(key, fn) { if (!GC.has(key)) GC.set(key, fn()); return GC.get(key); }
@@ -78,7 +78,7 @@ export function pallet(kit, x, y, z, yaw, opts = {}) {
 // ---------------------------------------------------------------------------------------------- sandbags
 const BAG = () => cached('bag2', () => {
   // burlap pillow ~0.6 x 0.15 x 0.35: squashed top, bulging belly, both ends pinched into tied "ears"
-  const g = new THREE.SphereGeometry(0.5, 9, 6); const p = g.attributes.position;
+  const g = new THREE.SphereGeometry(0.5, 7, 4); const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const nx = p.getX(i) * 2, ny = p.getY(i) * 2, nz = p.getZ(i) * 2; // unit sphere
     const ax = Math.abs(nx);
@@ -190,7 +190,7 @@ export function dumpster(kit, x, z, yaw, color = 0x2f5240, { gy = 0 } = {}) {
 }
 
 // ---------------------------------------------------------------------------------------------- tyres / drums / cylinders
-const TYRE = () => cached('tyre', () => { const g = new THREE.TorusGeometry(0.28, 0.11, 6, 14); g.rotateX(Math.PI / 2); return g; });
+const TYRE = () => cached('tyre', () => { const g = new THREE.TorusGeometry(0.28, 0.11, 5, 12); g.rotateX(Math.PI / 2); return g; });
 export function tyreStack(kit, rng, x, z, n, gy = 0, { col = true, chunk = null } = {}) {
   for (let i = 0; i < n; i++) kit.geo(TYRE(), K.rubber, M([x + (rng() - 0.5) * 0.06, gy + 0.11 + i * 0.21, z + (rng() - 0.5) * 0.06], [(rng() - 0.5) * 0.06, rng() * 3, 0], [1, 1, 1]), { chunk });
   if (col) kit.collider(x, gy + n * 0.105, z, 0.38, n * 0.105, 0.38, { surface: 'fabric', cover: n >= 4 });
@@ -254,7 +254,7 @@ export function shelfUnit(kit, rng, x, y, z, w, h, d, yaw, { goods = true, key =
         const c = [0xc8b38a, 0xa8423a, 0x3d6a8f, 0xe0c45c, 0x7a5a3a, 0xe8e2d0, 0x4c7a3c][Math.floor(rng() * 7)];
         kit.geo(UNIT_BOX, kind < 0.6 ? mk('plastic', { color: c }) : K.cardboard, M(P(lx + gw / 2, ly + 0.012 + gh / 2, (rng() - 0.5) * 0.05), [0, yaw + (rng() - 0.5) * 0.1, 0], [gw, gh, gd]), { shadow: false });
       }
-      lx += gw + 0.02 + rng() * 0.05;
+      lx += gw + 0.04 + rng() * 0.07;
     }
   }
   if (col) kit.collider(x, y + h / 2, z, w / 2, h / 2, d / 2, { surface: 'wood', cover: h > 1.6, penetrable: 0.5 }, yaw);
@@ -281,7 +281,7 @@ export function produceCrate(kit, rng, x, y, z, yaw, { chunk = null } = {}) {
   const key = mk('plastic', { color: c });
   const nx = Math.floor((w - 0.04) / (r * 2)), nz = Math.floor((d - 0.04) / (r * 2));
   for (let layer = 0; layer < 2; layer++) for (let i = 0; i < nx - layer; i++) for (let j = 0; j < nz - layer; j++) {
-    if (layer && rng() < 0.3) continue;
+    if (layer && rng() < 0.45) continue;
     const lx = -w / 2 + 0.02 + r + i * r * 2 + layer * r, lz = -d / 2 + 0.02 + r + j * r * 2 + layer * r;
     kit.geo(ICO(r, 0), key, M(P(lx, h - r * 0.6 + layer * r * 1.4, lz), [rng() * 3, rng() * 3, 0], [1, 0.9 + rng() * 0.2, 1]), { chunk, shadow: false });
   }
@@ -300,7 +300,7 @@ export function sack(kit, rng, x, y, z, { chunk = null, color = 0xb8a57c, open =
 export function awning(kit, x, z, yaw, w, d, y0, y1, colors, { stripes = 6, valance = 0.22, sag = 0.12, shadow = true } = {}) {
   const sw = w / stripes;
   for (let i = 0; i < stripes; i++) {
-    const g = new THREE.PlaneGeometry(sw, d, 2, 4); g.rotateX(-Math.PI / 2);
+    const g = new THREE.PlaneGeometry(sw, d, 1, 3); g.rotateX(-Math.PI / 2);
     const p = g.attributes.position;
     for (let k = 0; k < p.count; k++) {
       const lx = p.getX(k) + (-w / 2 + sw / 2 + i * sw), lz = p.getZ(k);
@@ -315,7 +315,7 @@ export function awning(kit, x, z, yaw, w, d, y0, y1, colors, { stripes = 6, vala
     const gb = g.clone(); gb.scale(1, 1, 1); flip(gb); gb.translate(0, -0.012, 0);
     kit.geo(gb, key, M([x, 0, z], [0, yaw, 0], [1, 1, 1]), { shadow: false });
     if (valance > 0) {
-      const vg = new THREE.PlaneGeometry(sw, valance, 2, 1); const vp = vg.attributes.position;
+      const vg = new THREE.PlaneGeometry(sw, valance, 1, 1); const vp = vg.attributes.position;
       for (let k = 0; k < vp.count; k++) if (vp.getY(k) < 0) vp.setY(k, vp.getY(k) - 0.05 * Math.cos((vp.getX(k) / sw) * Math.PI * 2));
       vg.translate(-w / 2 + sw / 2 + i * sw, y1 - valance / 2 - 0.01, d / 2);
       kit.geo(vg, key, M([x, 0, z], [0, yaw, 0], [1, 1, 1]), { shadow: false });
@@ -365,7 +365,7 @@ export function stall(kit, rng, x, z, yaw, { w = 2.4, d = 1.1, gy = 0, colors, g
 }
 
 // ---------------------------------------------------------------------------------------------- vehicles
-const WHEEL_TORUS = () => cached('wtorus', () => new THREE.TorusGeometry(0.25, 0.045, 5, 24));
+const WHEEL_TORUS = () => cached('wtorus', () => new THREE.TorusGeometry(0.25, 0.045, 4, 18));
 function carParts(type) {
   return cached('car' + type, () => {
     const L = type === 'pickup' ? 4.9 : type === 'hatch' ? 3.9 : 4.5, wb = L * 0.6, r = 0.33;
@@ -380,7 +380,7 @@ function carParts(type) {
     lower.lineTo(-wb / 2 + r + 0.08, 0.28); lower.absarc(-wb / 2, 0.33, r + 0.08, 0, Math.PI, false);
     lower.closePath();
     const W = type === 'hatch' ? 1.66 : 1.76;
-    const body = new THREE.ExtrudeGeometry(lower, { depth: W - 0.12, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 3, curveSegments: 7 });
+    const body = new THREE.ExtrudeGeometry(lower, { depth: W - 0.12, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 2, curveSegments: 5 });
     body.translate(0, 0, -(W - 0.12) / 2);
     let cabin;
     if (type === 'pickup') cabin = [[-L * 0.2, 0.98], [-L * 0.08, 1.52], [L * 0.1, 1.52], [L * 0.12, 1.0]];
@@ -392,7 +392,7 @@ function carParts(type) {
     cs.lineTo(...lerp2(cabin[1], cabin[2], 0.82)); cs.quadraticCurveTo(...cabin[2], ...lerp2(cabin[2], cabin[3], 0.22));
     cs.lineTo(...cabin[3]); cs.closePath();
     const cw = W - 0.34;
-    const glass = new THREE.ExtrudeGeometry(cs, { depth: cw, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.04, bevelSegments: 2, curveSegments: 6 });
+    const glass = new THREE.ExtrudeGeometry(cs, { depth: cw, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.04, bevelSegments: 1, curveSegments: 4 });
     glass.translate(0, 0, -cw / 2);
     // roof skin: thin slab following top edge
     const [p1, p2] = [cabin[1], cabin[2]];
@@ -404,7 +404,7 @@ function carParts(type) {
     for (const q of tp.slice(1)) rs.lineTo(q.x, q.y + 0.035);
     for (const q of tp.slice().reverse()) rs.lineTo(q.x, q.y - 0.035);
     rs.closePath();
-    const roof = new THREE.ExtrudeGeometry(rs, { depth: cw + 0.04, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.03, bevelSegments: 2, curveSegments: 5 });
+    const roof = new THREE.ExtrudeGeometry(rs, { depth: cw + 0.04, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.03, bevelSegments: 1, curveSegments: 4 });
     roof.translate(0, 0, -(cw + 0.04) / 2);
     // pillars (A, B, C) as thin strips both sides
     const pil = [];
@@ -470,12 +470,12 @@ export function car(kit, rng, x, z, yaw, { type = 'sedan', color = 0xd8d6cf, bur
     const wx = sx * p.wb / 2, wz = sz * (p.W / 2 - 0.12);
     const wy = burnt ? p.r * 0.62 - drop * 0.2 : p.r, so = sz * 0.115;
     if (!burnt) {
-      T2(CYL(p.r - 0.04, p.r - 0.04, 0.2, 28, true), K.rubber, [wx, p.r, wz], [Math.PI / 2, 0, 0], [1, 1, 1]);
+      T2(CYL(p.r - 0.04, p.r - 0.04, 0.2, 20, true), K.rubber, [wx, p.r, wz], [Math.PI / 2, 0, 0], [1, 1, 1]);
       T2(WHEEL_TORUS(), K.rubber, [wx, p.r, wz + so * 0.55], [0, 0, 0], [p.r / 0.29, p.r / 0.29, 1]);   // rounded sidewall
       T2(WHEEL_TORUS(), K.rubber, [wx, p.r, wz - so * 0.55], [0, 0, 0], [p.r / 0.29, p.r / 0.29, 1]);
     }
-    T2(CYL(p.r * 0.6, p.r * 0.6, 0.21, 28), burnt ? K.rust : K.metal, [wx, wy, wz], [Math.PI / 2, 0, 0], [1, 1, 1]);
-    T2(CYL(p.r * 0.5, p.r * 0.56, 0.02, 28), burnt ? K.rust : mk('metal', { color: 0x777777 }), [wx, wy, wz + so], [Math.PI / 2, 0, 0], [1, 1, 1]);
+    T2(CYL(p.r * 0.6, p.r * 0.6, 0.21, 20), burnt ? K.rust : K.metal, [wx, wy, wz], [Math.PI / 2, 0, 0], [1, 1, 1]);
+    T2(CYL(p.r * 0.5, p.r * 0.56, 0.02, 20), burnt ? K.rust : mk('metal', { color: 0x777777 }), [wx, wy, wz + so], [Math.PI / 2, 0, 0], [1, 1, 1]);
     for (let k = 0; k < 5; k++) { const a = k * 1.2566; T2(UNIT_BOX, burnt ? K.rust : K.metal, [wx + Math.cos(a) * p.r * 0.28, wy + Math.sin(a) * p.r * 0.28, wz + so * 1.08], [0, 0, a], [p.r * 0.5, 0.045, 0.025]); }
     T2(CYL(0.05, 0.05, 0.04, 12), K.metalDark, [wx, wy, wz + so * 1.12], [Math.PI / 2, 0, 0], [1, 1, 1]);
   }
@@ -589,7 +589,7 @@ export function lampPost(kit, x, z, yaw, gy, bulbMat) {
 export function hangingBulb(kit, x, y, z, len, bulbMat) {
   kit.geo(CYL(0.006, 0.006, len, 4), K.black, M([x, y - len / 2, z], [0, 0, 0], [1, 1, 1]), { shadow: false });
   kit.geo(CYL(0.025, 0.04, 0.08, 8), K.black, M([x, y - len - 0.02, z], [0, 0, 0], [1, 1, 1]), { shadow: false });
-  if (bulbMat) kit.ownGeo(SPH(0.045, 8, 6), bulbMat, M([x, y - len - 0.09, z], [0, 0, 0], [1, 1.2, 1]));
+  if (bulbMat) kit.ownGeo(SPH(0.045, 7, 5), bulbMat, M([x, y - len - 0.09, z], [0, 0, 0], [1, 1.2, 1]));
 }
 export function bollard(kit, x, z, gy) {
   kit.geo(CYL(0.1, 0.12, 0.85, 10), K.black, M([x, gy + 0.425, z], [0, 0, 0], [1, 1, 1]));
@@ -598,7 +598,7 @@ export function bollard(kit, x, z, gy) {
 }
 const LEAF = () => cached('leafStrip', () => {
   // unit-length leaf along +Y, widest at 40%, arching outward (+Z) and curling at the tip
-  const g = new THREE.PlaneGeometry(0.11, 1, 1, 5); const p = g.attributes.position;
+  const g = new THREE.PlaneGeometry(0.11, 1, 1, 4); const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const t = p.getY(i) + 0.5, w = Math.sin(Math.PI * Math.min(1, t * 1.15)) * (1 - t * 0.6);
     p.setXYZ(i, p.getX(i) * w * 1.6, t * 0.85, 0.32 * t * t + Math.abs(p.getX(i)) * 0.4);
@@ -624,7 +624,7 @@ export function pottedPlant(kit, rng, x, y, z, { size = 1, chunk = null, col = t
 export function trashBags(kit, rng, x, y, z, n = 3, { chunk = null } = {}) {
   for (let i = 0; i < n; i++) {
     const c = rng() < 0.7 ? K.trash : mk('plastic', { color: rng() < 0.5 ? 0x3a4a5a : 0x5a4a2a });
-    kit.geo(SPH(0.28, 8, 6), c, M([x + (rng() - 0.5) * 0.8, y + 0.2, z + (rng() - 0.5) * 0.8], [rng(), rng() * 3, rng() * 0.4], [1 + rng() * 0.3, 0.75 + rng() * 0.3, 1]), { chunk });
+    kit.geo(SPH(0.28, 7, 5), c, M([x + (rng() - 0.5) * 0.8, y + 0.2, z + (rng() - 0.5) * 0.8], [rng(), rng() * 3, rng() * 0.4], [1 + rng() * 0.3, 0.75 + rng() * 0.3, 1]), { chunk });
   }
 }
 /** Rubble/debris pile: chunks of concrete & brick, a few bars, dust mound. */

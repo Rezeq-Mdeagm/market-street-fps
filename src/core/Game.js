@@ -29,9 +29,11 @@ const FIXED_DT = 1 / 60;
  * Systems may implement fixedUpdate(dt) [60 Hz physics step], update(dt) [per frame], lateUpdate(dt) [after camera].
  */
 export class Game {
-  static async create(container, params = new URLSearchParams(location.search)) {
+  static async create(container, params = new URLSearchParams(location.search), onStatus = null) {
+    onStatus?.('Loading physics…');
     const physics = await Physics.create();
     const g = new Game(container, physics, params);
+    g.onStatus = onStatus;
     await g.init();
     return g;
   }
@@ -81,7 +83,9 @@ export class Game {
   }
 
   async init() {
+    this.onStatus?.('Loading assets…');
     await this.assets.init();
+    this.onStatus?.('Building the street…');
     // Order matters: materials/lighting before map; map before player/AI; ballistics before weapons/AI.
     this.perf = new Perf(this);
     this.materials = new Materials(this);
@@ -97,8 +101,17 @@ export class Game {
     this.post = new PostFX(this);
     for (const s of [this.perf, this.lighting, this.audio, this.world, this.ballistics, this.player,
       this.weapons, this.hud, this.ai, this.atmosphere, this.post]) if (s) this.addSystem(s);
-    // async asset phase: scanned textures, HDRI sky, and any system preload() (real gun / soldier models)
-    await Promise.all([this.materials.ready?.(), this.lighting.loadSky?.(), ...this.systems.map((sys) => sys.preload?.())]);
+    // Async asset phase: scanned textures, HDRI sky, and any system preload() (real gun / soldier
+    // models). These swap in when ready and every one has a procedural fallback, so they must NOT
+    // block the menu/first frame — on a phone this phase is ~13 MB of downloads + decodes and was
+    // the long black/loading screen. Headless tests still await it for deterministic renders.
+    const preloads = Promise.allSettled([
+      this.materials.ready?.(), this.lighting.loadSky?.(),
+      ...this.systems.map((sys) => sys.preload?.()),
+    ]).then(() => { this.assetsReady = true; this.events.emit('game:assetsReady', {}); });
+    this.preloads = preloads;
+    if (this.headless) await preloads;
+    else this.onStatus?.('Ready — extras still loading in the background…');
     this.applyDebugCamera();
     this.events.emit('game:ready', {});
   }

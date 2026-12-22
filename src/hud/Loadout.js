@@ -3,12 +3,31 @@ import { WEAPONS, PRIMARIES, SECONDARIES } from '../weapons/defs.js';
 import { createWeaponModel } from '../weapons/models.js';
 
 // CoD-style loadout picker, injected into the start/pause overlay (#overlay .panel).
-// Thumbnails: each procedural viewmodel is rendered once through the game's own renderer (so materials, env map
-// and tone mapping match the game) and copied to an <img>. Opening in game: press B (releases the pointer lock,
-// which pauses the game and shows the overlay). A new loadout applies immediately before the first wave / during
-// intermissions, otherwise on the next respawn.
+// Thumbnails: each viewmodel is rendered through the game's own renderer into an offscreen render target
+// (read back to a data URL — no dependence on the drawing buffer surviving compositing, i.e. it works with
+// preserveDrawingBuffer:false) with a dedicated bright product-shot setup: the in-game grade (PostFX, ACES at
+// gameplay exposure, dark weapon albedo on a near-black card) made the guns dark-on-dark and unreadable.
+// Rendered once at game:ready as a placeholder (procedural models) and again on game:assetsReady, when the
+// real GLB models have swapped in. Opening in game: press B (releases the pointer lock, which pauses the game
+// and shows the overlay). A new loadout applies immediately before the first wave / during intermissions,
+// otherwise on the next respawn.
 
 const STATS = [['damage', 'DMG'], ['fireRate', 'RPM'], ['range', 'RNG'], ['mobility', 'MOB'], ['control', 'CTRL']];
+const THUMB_W = 640, THUMB_H = 280;
+
+/** Warm radial-gradient backdrop so dark guns silhouette against a lit centre instead of a flat near-black. */
+function thumbBackdrop() {
+  const c = document.createElement('canvas'); c.width = THUMB_W; c.height = THUMB_H;
+  const x = c.getContext('2d');
+  const grad = x.createRadialGradient(THUMB_W / 2, THUMB_H * 0.42, 40, THUMB_W / 2, THUMB_H * 0.5, THUMB_W * 0.62);
+  grad.addColorStop(0, '#75644b');
+  grad.addColorStop(0.45, '#49525c');
+  grad.addColorStop(1, '#22282f');
+  x.fillStyle = grad; x.fillRect(0, 0, THUMB_W, THUMB_H);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
 export class Loadout {
   constructor(game) {
@@ -18,6 +37,12 @@ export class Loadout {
     game.events.on('game:ready', () => {
       this.mount();
       if (!game.headless) setTimeout(() => this.renderThumbs(), 0);
+    });
+    game.events.on('game:assetsReady', () => {
+      // Real GLB models have swapped in — the game:ready thumbs are procedural placeholders, re-render.
+      // (Headless awaits preloads before game:ready, so this fires before mount there and is skipped;
+      // tests call renderThumbs() / re-emit explicitly.)
+      if (this.el) this.renderThumbs();
     });
   }
 
@@ -74,40 +99,60 @@ export class Loadout {
     st.classList.toggle('pending', !!w.pendingLoadout);
   }
 
-  /** Render every weapon once to an image (uses the main renderer; restores nothing it doesn't touch). */
+  /**
+   * Render every weapon to a 640x280 image via an offscreen render target + pixel readback.
+   * Bright product-shot lighting (exposure/lights/env well above gameplay) so dark guns pop;
+   * renderer state (target, exposure) is restored afterwards. Model geometry/materials are
+   * shared with the live viewmodels (real GLBs especially) and must NOT be disposed here.
+   */
   renderThumbs(ids = [...PRIMARIES, ...SECONDARIES]) {
-    const g = this.game, r = g.renderer, cv = r.domElement;
+    const g = this.game, r = g.renderer;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1a1f24);
+    const backdrop = thumbBackdrop();
+    scene.background = backdrop;
     scene.environment = g.scene.environment ?? g.weapons?._fallbackEnv ?? null;
-    scene.add(new THREE.HemisphereLight(0xdfe8f5, 0x3a3128, 1.1));
-    const key = new THREE.DirectionalLight(0xfff1dc, 3.2); key.position.set(-1, 2, 2); scene.add(key);
-    const rim = new THREE.DirectionalLight(0x9fc4ff, 2.0); rim.position.set(1, 1, -2); scene.add(rim);
-    const cam = new THREE.PerspectiveCamera(18, cv.width / cv.height, 0.05, 50);
-    const out = document.createElement('canvas'); out.width = 320; out.height = 140;
+    if ('environmentIntensity' in scene) scene.environmentIntensity = 1.5;
+    scene.add(new THREE.HemisphereLight(0xe8eef7, 0x4a3b28, 1.9));
+    const key = new THREE.DirectionalLight(0xfff1dc, 6.0); key.position.set(-1.2, 2, 2.5); scene.add(key);
+    const rim = new THREE.DirectionalLight(0x9fc4ff, 3.5); rim.position.set(1.5, 1, -2); scene.add(rim);
+    const cam = new THREE.PerspectiveCamera(18, THUMB_W / THUMB_H, 0.05, 50);
+    // No MSAA samples: multisampled-RT readback returns the first frame repeatedly on some
+    // ANGLE/SwiftShader stacks (verified: all 7 thumbs identical); downscaling to card size hides aliasing.
+    const rt = new THREE.WebGLRenderTarget(THUMB_W, THUMB_H);
+    rt.texture.colorSpace = THREE.SRGBColorSpace; // readback must be display-encoded, not linear
+    const out = document.createElement('canvas'); out.width = THUMB_W; out.height = THUMB_H;
     const ctx = out.getContext('2d');
+    const img = ctx.createImageData(THUMB_W, THUMB_H);
+    const px = new Uint8Array(THUMB_W * THUMB_H * 4);
     const box = new THREE.Box3(), c = new THREE.Vector3(), sz = new THREE.Vector3();
     const prevTarget = r.getRenderTarget();
-    for (const id of ids) {
-      const m = createWeaponModel(g, id, { lod: 'view' });
-      m.traverse((o) => { if (o.name === 'muzzleflash') o.visible = false; });
-      m.rotation.set(0.08, Math.PI / 2, 0);
-      scene.add(m); m.updateMatrixWorld(true);
-      box.setFromObject(m); box.getCenter(c); box.getSize(sz);
-      const H = cv.height, cw = Math.min(cv.width, H * (out.width / out.height)), ch = cw * (out.height / out.width);
-      const half = Math.tan((cam.fov * Math.PI) / 360);
-      const D = Math.max((sz.x * 1.12) / ((cw / H) * 2 * half), (sz.y * 1.25) / ((ch / H) * 2 * half));
-      cam.aspect = cv.width / cv.height; cam.updateProjectionMatrix();
-      cam.position.set(c.x - D * 0.12, c.y + D * 0.1, c.z + D); cam.lookAt(c);
-      r.setRenderTarget(null);
-      r.render(scene, cam);
-      ctx.clearRect(0, 0, out.width, out.height);
-      ctx.drawImage(cv, (cv.width - cw) / 2, (H - ch) / 2, cw, ch, 0, 0, out.width, out.height);
-      this.thumbs[id] = out.toDataURL('image/png');
-      scene.remove(m);
-      m.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+    const prevExposure = r.toneMappingExposure;
+    try {
+      r.toneMappingExposure = 2.8;
+      r.setRenderTarget(rt);
+      for (const id of ids) {
+        const m = createWeaponModel(g, id, { lod: 'view' });
+        m.traverse((o) => { if (o.name === 'muzzleflash' || o.name === 'reticle') o.visible = false; });
+        m.rotation.set(0.08, Math.PI / 2, 0);
+        scene.add(m); m.updateMatrixWorld(true);
+        box.setFromObject(m); box.getCenter(c); box.getSize(sz);
+        const half = Math.tan((cam.fov * Math.PI) / 360);
+        const D = Math.max((sz.x * 1.06) / (2 * half * cam.aspect), (sz.y * 1.18) / (2 * half));
+        cam.position.set(c.x - D * 0.1, c.y + D * 0.07, c.z + D); cam.lookAt(c);
+        r.render(scene, cam);
+        r.readRenderTargetPixels(rt, 0, 0, THUMB_W, THUMB_H, px);
+        const row = THUMB_W * 4; // GL readback is bottom-up; flip rows into the canvas
+        for (let y = 0; y < THUMB_H; y++) img.data.set(px.subarray((THUMB_H - 1 - y) * row, (THUMB_H - y) * row), y * row);
+        ctx.putImageData(img, 0, 0);
+        this.thumbs[id] = out.toDataURL('image/png');
+        scene.remove(m);
+      }
+    } finally {
+      r.setRenderTarget(prevTarget);
+      r.toneMappingExposure = prevExposure;
+      rt.dispose();
+      backdrop.dispose();
     }
-    r.setRenderTarget(prevTarget);
     this.refresh();
     g.events.emit('loadout:thumbs', { ids });
     return this.thumbs;

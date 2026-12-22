@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { makeRng } from '../core/rng.js';
 
 // Living atmosphere layer (all procedural, 3 draw calls total):
-//  1. Golden dust motes drifting through the sun shafts around the camera (GPU-wrapped, zero CPU per frame).
+//  1. Warm lantern motes / cool dusk dust drifting around the camera (GPU-wrapped, zero CPU per frame).
 //  2. A kettle of swifts circling a thermal above the rooftops, wings flapping in the vertex shader.
 //  3. Slow smoke/haze columns rising from rooftops and a burnt-out wreck, soft billboards.
 // Quality scales particle counts / visibility; everything is deterministic from the game seed.
@@ -31,9 +31,9 @@ const DUST_FRAG = /* glsl */`
 varying float vA;
 void main(){
   vec2 c = gl_PointCoord - 0.5;
-  float a = smoothstep(0.5, 0.05, length(c)) * vA * 0.32;
+  float a = smoothstep(0.5, 0.05, length(c)) * vA * 0.26;
   if (a < 0.003) discard;
-  gl_FragColor = vec4(vec3(1.25, 0.92, 0.62), a);   // HDR warm: catches bloom when backlit
+  gl_FragColor = vec4(vec3(1.15, 0.72, 0.42), a);   // HDR warm: lantern-lit motes catch the bloom
 }`;
 
 const BIRD_VERT = /* glsl */`
@@ -59,7 +59,7 @@ void main(){
 }`;
 const BIRD_FRAG = /* glsl */`
 varying float vShade;
-void main(){ gl_FragColor = vec4(vec3(0.05, 0.045, 0.05) * vShade + vec3(0.10, 0.07, 0.04), 1.0); }`;
+void main(){ gl_FragColor = vec4(vec3(0.015, 0.015, 0.03) * vShade + vec3(0.03, 0.025, 0.05), 1.0); } // dusk silhouettes`;
 
 function smokeTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -128,7 +128,7 @@ export class Atmosphere {
     for (const [sx, sy, sz, h] of spots) {
       for (let k = 0; k < 3; k++) {
         const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.16,
-          color: new THREE.Color(0.62, 0.58, 0.55), rotation: rng() * 6.28, fog: true });
+          color: new THREE.Color(0.40, 0.43, 0.56), rotation: rng() * 6.28, fog: true }); // blue-grey smoke against the afterglow
         const s = new THREE.Sprite(m);
         const f = k / 3;
         s.position.set(sx + f * 2.4, sy + f * h * 0.55, sz);

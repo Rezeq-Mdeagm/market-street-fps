@@ -5,9 +5,12 @@ Stack: Three.js r187, Rapier 0.21 (`@dimforge/rapier3d-compat`), Vite, plain ES 
 
 ## Art direction (shared target)
 Modern Call of Duty (MW2019 / MWII / MWIII) look: a fictional **Middle-Eastern/Mediterranean market street ("souk")**
-at **late-afternoon golden hour** — warm low sun, long shadows, cool sky fill, light atmospheric haze/dust, sandstone and
-painted plaster facades, rolled-steel shutters, cloth awnings, market stalls, crates, produce, hanging cables, satellite
-dishes, AC units, signage with invented text (never real brands), parked/burnt cars, sandbags, Jersey barriers.
+at **dusk / blue hour** — the sun has nearly set (deep-orange raking key at ~10°, long shadows), blue-purple sky and
+fog haze, and the street is carried by warm practicals: festoon string lights, brass lanterns, backlit shop signs,
+lit windows and fake light pools on cobblestone. Cooler desaturated plaster facades with teal/terracotta accents,
+jewel-tone checked awnings, rolled-steel shutters, market stalls, scanned barrels/crates, produce, hanging cables,
+satellite dishes, AC units, signage with invented text (never real brands), parked/burnt/covered cars, sandbags,
+Jersey barriers. Enemies must stay readable: cool hemisphere + camera fill, never pitch black.
 Photoreal-leaning, grounded, gritty: dirt/grime gradients at wall bases, edge wear, roughness variation, no flat colours,
 no "programmer art" primitives left un-detailed. Deterministic: use `game.rng` (seeded) for all procedural variation.
 
@@ -41,7 +44,7 @@ world, ballistics, player, weapons, hud, ai`. Systems implement any of `fixedUpd
 ## Materials (`game.materials`, owner: FX agent)
 `get(name, opts?)` → shared `MeshStandardMaterial` (or physical). `surfaceOf(name)` → physics surface string.
 Names: `asphalt concrete sidewalk plaster plaster_painted brick wood wood_dark metal metal_painted rust glass fabric tile
-cardboard plastic dirt rubber skin cloth_uniform gear`. opts: `{ color?: hex tint, variant?: int }` (e.g. painted plaster colour,
+cardboard plastic dirt rubber skin cloth_uniform gear cobble sand rooftile awning`. opts: `{ color?: hex tint, variant?: int }` (e.g. painted plaster colour,
 awning fabric colour). Textures are procedural (canvas/GPU), tile at world scale (texture repeat assumes 1 UV = 1 m; the
 material decides texels-per-metre). `await materials.ready()` is called before first frame.
 

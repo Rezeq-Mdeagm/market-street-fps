@@ -47,7 +47,7 @@ export function buildDetail(kit, ctx) {
   const r = kit.rng;
   const blob = softTex('stain'), pud = softTex('puddle'), streak = softTex('streak'), grime = softTex('grime');
   const M = {
-    puddle: decalMat('puddle', 0x22262a, { tex: pud, opacity: 0.92, roughness: 0.02, metalness: 0.15, env: 2.4, offset: -4 }),
+    puddle: decalMat('puddle', 0x1a202c, { tex: pud, opacity: 0.92, roughness: 0.02, metalness: 0.15, env: 2.4, offset: -4 }),
     damp: decalMat('damp', 0x231f1a, { tex: blob, opacity: 0.55, roughness: 0.35, offset: -3 }),
     oil: decalMat('oil', 0x0d0c0b, { tex: blob, opacity: 0.7, roughness: 0.25, env: 1.2, offset: -3 }),
     streak: decalMat('streak', 0x2e261d, { tex: streak, opacity: 0.85 }),
@@ -141,7 +141,7 @@ export function buildDetail(kit, ctx) {
   const WEDGE = cached('wedge', () => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(0.55, 0); sh.quadraticCurveTo(0.12, 0.03, 0, 0.11); sh.closePath(); const g = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 4 }); g.translate(0, 0, -0.5); return g; });
   for (const s of [-1, 1]) for (let z = -60; z < 60; z += 2 + r() * 5) {
     const len = 1.2 + r() * 3.5;
-    kit.geo(WEDGE, mk('dirt'), compose([s * ROAD_HALF, 0, z], [0, s > 0 ? Math.PI : 0, 0], [0.6 + r() * 0.8, 0.5 + r() * 0.9, len]), { shadow: false, chunk: Kit.chunkOf(z) });
+    kit.geo(WEDGE, mk('sand'), compose([s * ROAD_HALF, 0, z], [0, s > 0 ? Math.PI : 0, 0], [0.6 + r() * 0.8, 0.5 + r() * 0.9, len]), { shadow: false, chunk: Kit.chunkOf(z) });
     for (let k = 0; k < 5; k++) kit.geo(ICO(0.025 + r() * 0.03, 0), K.rubble, compose([s * (ROAD_HALF - 0.1 - r() * 0.5), 0.015, z + (r() - 0.5) * len], [r() * 3, r() * 3, 0], [1, 0.6, 1]), { shadow: false, chunk: Kit.chunkOf(z) });
   }
   // cracked / broken kerb stones: crack line + spalled chunk lying in the gutter

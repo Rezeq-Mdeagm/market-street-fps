@@ -1,33 +1,37 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'; // RGBELoader successor in r187
 import { FX, MAX_INTERIORS, MAX_BULBS } from './shared.js';
 import { makeRng } from '../core/rng.js';
 
-// ---- Golden-hour setup. Sun sits behind/right of the player spawn (looking -Z) so facades facing the player are lit
-// and shadows rake diagonally down the street; west-facing (+x) facades stay in shade => both sides get variety.
-const SUN_EL = THREE.MathUtils.degToRad(23);
+// ---- Dusk / blue-hour setup. The sun has nearly set behind/right of the player spawn (looking -Z): a deep-orange
+// raking key at ~10 degrees, blue-purple sky fill, and warm practicals (lanterns, signs, lit windows) carrying the
+// street. Enemies stay readable via the cool hemisphere + camera fill, not via a bright sun.
+const SUN_EL = THREE.MathUtils.degToRad(10);
 const SUN_AZ = THREE.MathUtils.degToRad(42);     // from +Z toward +X
 export const SUN_DIR = new THREE.Vector3(Math.sin(SUN_AZ) * Math.cos(SUN_EL), Math.sin(SUN_EL), Math.cos(SUN_AZ) * Math.cos(SUN_EL)).normalize();
-const SUN_COLOR = new THREE.Color(1.0, 0.66, 0.40);
-const SUN_INTENSITY = 9.6;
+const SUN_COLOR = new THREE.Color(1.0, 0.40, 0.16);
+const SUN_INTENSITY = 5.4;
 
 const v3 = (v) => `vec3(${v.x.toFixed(5)}, ${v.y.toFixed(5)}, ${v.z.toFixed(5)})`;
 const c3 = (c) => `vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)})`;
 
 // Shared sky model (also used by fog so the horizon matches the haze exactly). Linear HDR.
-const SKY_ZENITH = new THREE.Color(0.06, 0.16, 0.42);
-const SKY_HORIZON = new THREE.Color(0.86, 0.62, 0.42);
-const SKY_SUNGLOW = new THREE.Color(1.6, 0.85, 0.42);
+const SKY_ZENITH = new THREE.Color(0.012, 0.030, 0.115);   // deep blue-purple
+const SKY_HORIZON = new THREE.Color(0.16, 0.13, 0.26);     // mauve away from the sun
+const SKY_HORIZON_SUN = new THREE.Color(0.85, 0.34, 0.14); // burnt-orange afterglow near the sun
+const SKY_SUNGLOW = new THREE.Color(1.5, 0.55, 0.20);
 const SKY_FN = /* glsl */`
 vec3 fxSkyBase(vec3 rd){
   vec3 sunD = ${v3(SUN_DIR)};
   float h = max(rd.y, 0.0);
   float mu = max(dot(rd, sunD), 0.0);
-  vec3 col = mix(${c3(SKY_HORIZON)}, ${c3(SKY_ZENITH)}, pow(h, 0.42));
-  // warm haze band low on the horizon all around
-  col = mix(col, ${c3(SKY_HORIZON)} * 1.05, exp(-h * 14.0) * 0.6);
-  // mie glow around the sun
-  col += ${c3(SKY_SUNGLOW)} * (pow(mu, 6.0) * 0.7 + pow(mu, 48.0) * 1.5 + pow(mu, 350.0) * 2.2) * (0.5 + 0.5 * exp(-h * 3.0));
+  vec3 horizon = mix(${c3(SKY_HORIZON)}, ${c3(SKY_HORIZON_SUN)}, pow(mu, 2.5));
+  vec3 col = mix(horizon, ${c3(SKY_ZENITH)}, pow(h, 0.38));
+  // dusky haze band low on the horizon, warm only toward the afterglow
+  col = mix(col, horizon * 1.08, exp(-h * 11.0) * 0.65);
+  // mie glow around the setting sun
+  col += ${c3(SKY_SUNGLOW)} * (pow(mu, 5.0) * 0.55 + pow(mu, 40.0) * 1.3 + pow(mu, 300.0) * 2.0) * (0.45 + 0.55 * exp(-h * 3.5));
   return col;
 }
 `;
@@ -58,15 +62,21 @@ void main(){
     vec2 cp = rd.xz / (rd.y + 0.12) * 1.6 + vec2(uTime * 0.004, 0.0);
     float c = sfbm(cp * vec2(1.0, 2.2));
     c = smoothstep(0.52, 0.85, c) * smoothstep(0.0, 0.25, rd.y);
-    vec3 cc = mix(vec3(0.95, 0.72, 0.55), vec3(1.6, 1.0, 0.6), pow(max(mu, 0.0), 4.0));
-    col = mix(col, cc * (0.8 + 0.3 * rd.y), c * 0.68);
+    vec3 cc = mix(vec3(0.10, 0.09, 0.20), vec3(1.25, 0.52, 0.30), pow(max(mu, 0.0), 4.0));
+    col = mix(col, cc * (0.75 + 0.35 * rd.y), c * 0.72);
+  }
+  // first stars in the blue zenith (procedural sky / low tier; the HDRI carries its own)
+  if (rd.y > 0.12 && uEnv < 0.5) {
+    vec3 sp = floor(rd * 220.0);
+    float star = step(0.9985, sh(sp.xy + sp.z * 17.0));
+    col += vec3(0.75, 0.82, 1.0) * star * smoothstep(0.12, 0.55, rd.y) * (1.0 - pow(max(mu, 0.0), 3.0)) * 0.55;
   }
   // sun disc (HDR for bloom) — clamped in env bake
   float disc = smoothstep(0.99975, 0.99988, mu);
   col += vec3(40.0, 26.0, 14.0) * disc * (uEnv > 0.5 ? 0.05 : 1.0);
   // below horizon: warm sunlit-ground bounce for the IBL bake, hazy ground colour for the visible sky
   if (rd.y < 0.0) {
-    vec3 ground = uEnv > 0.5 ? vec3(0.42, 0.31, 0.21) : ${c3(SKY_HORIZON)} * 0.8;
+    vec3 ground = uEnv > 0.5 ? vec3(0.16, 0.13, 0.14) : ${c3(SKY_HORIZON)} * 0.75;
     col = mix(col, ground, smoothstep(0.0, -0.08, rd.y));
   }
   gl_FragColor = vec4(col, 1.0);
@@ -97,7 +107,7 @@ function installFog() {
  float fogDist = length(fogRay);
  vec3 fogDir = fogRay / max(fogDist, 1e-4);
  const float fogB = 0.09;          // height falloff (1/m)
- const float fogH = 0.006;         // height fog density at y=0
+ const float fogH = 0.011;         // height fog density at y=0 (dusk haze pooling in the street)
  float fogDy = fogDir.y * fogDist * fogB;
  float fogHeight = fogH * exp(-fogB * cameraPosition.y) * fogDist * (abs(fogDy) > 1e-3 ? (1.0 - exp(-fogDy)) / fogDy : 1.0);
  #ifdef FOG_EXP2
@@ -106,7 +116,7 @@ function installFog() {
   float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
  #endif
  vec3 fogCol = fxSkyBase(vec3(fogDir.x, max(fogDir.y, 0.0) * 0.35 + 0.02, fogDir.z)) * 0.92;
- gl_FragColor.rgb = mix(gl_FragColor.rgb, fogCol, clamp(fogFactor, 0.0, 0.85));
+ gl_FragColor.rgb = mix(gl_FragColor.rgb, fogCol, clamp(fogFactor, 0.0, 0.90));
 #endif
 `;
 }
@@ -121,7 +131,7 @@ export class Lighting {
     this.rng = makeRng(Number(game.params?.get?.('seed') ?? 1337) + 101); // cosmetic only, keeps game.rng deterministic
     this.quality = game.perf?.quality ?? 'high';
 
-    scene.fog = new THREE.FogExp2(SKY_HORIZON.clone(), 0.0027); // density used linearly by fxFog
+    scene.fog = new THREE.FogExp2(SKY_HORIZON.clone(), 0.0042); // density used linearly by fxFog
     scene.background = null;
 
     // --- sun
@@ -134,7 +144,7 @@ export class Lighting {
     sc.left = -this.shadowHalf; sc.right = this.shadowHalf; sc.top = this.shadowHalf; sc.bottom = -this.shadowHalf;
     sc.near = 1; sc.far = 220; sc.updateProjectionMatrix();
     sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.035;
+    sun.shadow.normalBias = 0.055; // grazing dusk sun: avoid acne on facades
     sun.shadow.radius = this.quality === 'low' ? 1 : this.quality === 'ultra' ? 2.6 : 2.2;   // in texels: ultra is crisper in metres
     scene.add(sun); scene.add(sun.target);
     this.sun = sun;
@@ -161,12 +171,12 @@ export class Lighting {
     this.envRT = pmrem.fromScene(envScene, 0, 0.1, 200, { size: 128 });
     pmrem.dispose(); envMat.dispose();
     scene.environment = this.envRT.texture;
-    scene.environmentIntensity = 0.82;
+    scene.environmentIntensity = 0.72;
     // shade fill: sky/ground hemisphere (+ ~30% indirect) and a weak camera-relative fill so dark albedo
     // (characters, first-person viewmodel) still reads in shadow. Neither casts shadows.
-    this.hemi = new THREE.HemisphereLight(0xa9c1dc, 0x8a6a4a, 0.62);
+    this.hemi = new THREE.HemisphereLight(0x5f74c4, 0x4a382c, 1.30); // blue-hour sky fill / warm ground bounce
     scene.add(this.hemi);
-    this.camFill = new THREE.DirectionalLight(0xe2e8f4, 0.45);
+    this.camFill = new THREE.DirectionalLight(0x9db4e8, 0.80); // cool fill keeps enemies/viewmodel readable at dusk
     this.camFill.castShadow = false;
     scene.add(this.camFill); scene.add(this.camFill.target);
 
@@ -208,43 +218,37 @@ export class Lighting {
   }
 
   /**
-   * Real photographed sky (Poly Haven CC0 HDRI) for background + image-based lighting. The HDRI's own sun is found
-   * (brightest upper-hemisphere texel) and the panorama is rotated about Y so it lines up with the shadow-casting
-   * SUN_DIR. Keeps the procedural sky if loading fails or with ?nohdri.
+   * Real photographed dusk sky (Poly Haven CC0, qwantani_dusk_1_puresky) for background + image-based lighting.
+   * The HDRI's own sun (brightest upper-hemisphere texel) is rotated about Y to line up with the shadow-casting
+   * SUN_DIR. Keeps the procedural blue-hour sky if loading fails, on low quality, or with ?nohdri.
    */
   async loadSky() {
     const g = this.game, p = g.params;
-    if (p?.has?.('nohdri')) return;
+    // Low quality (phones): skip the ~3.9 MB HDRI download + decode; the procedural dusk sky stays.
+    if (p?.has?.('nohdri') || g.perf?.quality === 'low') return;
     try {
-      // Sky is stored as a lossless RGBE pair of PNGs (sky_rgb.png + sky_e.png): plain images any static host serves.
-      const img = async (path) => {
-        const blob = await (await fetch(g.assets.url(path))).blob();
-        const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-        const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
-        const cx = c.getContext('2d', { willReadFrequently: true }); cx.drawImage(bmp, 0, 0);
-        return cx.getImageData(0, 0, bmp.width, bmp.height);
-      };
-      const [rgbI, eI] = await Promise.all([img('hdri/sky_rgb.png'), img('hdri/sky_e.png')]);
-      const W = rgbI.width, H = rgbI.height, src = rgbI.data, ex = eI.data;
-      const scaleOf = new Float32Array(256); for (let e = 1; e < 256; e++) scaleOf[e] = Math.pow(2, e - 136);
-      const out = new Uint16Array(W * H * 4), toH = THREE.DataUtils.toHalfFloat, one = toH(1);
+      const loader = new HDRLoader();
+      loader.setDataType(THREE.FloatType); // float data so we can scan for the sun texel
+      const tex = await loader.loadAsync(g.assets.url('hdri/qwantani_dusk_1_puresky_2k.hdr'));
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.colorSpace = THREE.LinearSRGBColorSpace;
+      const { width: W, height: H, data } = tex.image;
+      // brightest texel in the upper hemisphere, sampled on a coarse grid then refined locally
       let best = -1, bx = 0, by = 0;
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const i = (y * W + x) * 4, k = scaleOf[ex[i]];
-        const r = src[i] * k, gg = src[i + 1] * k, b = src[i + 2] * k;
-        out[i] = toH(r); out[i + 1] = toH(gg); out[i + 2] = toH(b); out[i + 3] = one;
-        if (y < H >> 1) { const l = r + gg + b; if (l > best) { best = l; bx = x; by = y; } }
+      const lumAt = (x, y) => { const i = (y * W + x) * 4; return data[i] + data[i + 1] + data[i + 2]; };
+      for (let y = 0; y < H >> 1; y += 4) for (let x = 0; x < W; x += 4) {
+        const l = lumAt(x, y); if (l > best) { best = l; bx = x; by = y; }
       }
-      const tex = new THREE.DataTexture(out, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
-      tex.flipY = true; tex.colorSpace = THREE.LinearSRGBColorSpace;
-      tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false;
-      tex.mapping = THREE.EquirectangularReflectionMapping; tex.needsUpdate = true;
-      // equirect: u = atan(z, x)/2pi + 0.5 ; image row 0 = top (flipY)
+      for (let y = Math.max(0, by - 4); y < Math.min(H >> 1, by + 5); y++)
+        for (let x = Math.max(0, bx - 4); x < Math.min(W, bx + 5); x++) {
+          const l = lumAt(x, y); if (l > best) { best = l; bx = x; by = y; }
+        }
+      // equirect: u = atan(z, x)/2pi + 0.5 ; image row 0 = top (HDRLoader flipY)
       const phiH = ((bx + 0.5) / W - 0.5) * Math.PI * 2;
       const phiS = Math.atan2(SUN_DIR.z, SUN_DIR.x);
       const sign = Number(p?.get?.('hdrisign') ?? 1);
       const rot = sign * (phiH - phiS);
-      this.hdriSun = { phi: phiH, elev: (0.5 - (by + 0.5) / H) * Math.PI, rot };
+      this.hdriSun = { phi: phiH, elev: (0.5 - (by + 0.5) / H) * Math.PI, rot, peak: best };
       const pmrem = new THREE.PMREMGenerator(g.renderer);
       const scene = g.scene;
       scene.backgroundRotation.set(0, rot, 0); scene.environmentRotation.set(0, rot, 0);
@@ -252,13 +256,13 @@ export class Lighting {
       pmrem.dispose();
       this.envRT?.dispose?.(); this.envRT = envRT;
       scene.environment = envRT.texture;
-      scene.environmentIntensity = Number(p?.get?.('envi') ?? 0.55);
+      scene.environmentIntensity = Number(p?.get?.('envi') ?? 0.65);
       scene.background = tex;
-      scene.backgroundIntensity = Number(p?.get?.('bgi') ?? 0.9);
+      scene.backgroundIntensity = Number(p?.get?.('bgi') ?? 0.26); // dusk HDRI horizon is bright; keep the blue hour
       this.sky.visible = false;
       this.hdri = tex;
-      console.info('[fx] HDRI sky loaded', this.hdriSun);
-    } catch (e) { console.warn('[fx] HDRI sky failed, keeping procedural sky', e?.message ?? e); }
+      console.info('[fx] dusk HDRI sky loaded', this.hdriSun);
+    } catch (e) { console.warn('[fx] dusk HDRI sky failed, keeping procedural sky', e?.message ?? e); }
   }
 
   flash(pos, intensity, dur, dist = 10, color = 0xffb066, priority = false) {
@@ -300,7 +304,7 @@ export class Lighting {
     }
     FX.uFxBulbCount.value = this.bulbs.length;
     if (this.bulbs.length) {
-      const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 6, 3.2) });
+      const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(13, 7.5, 3.4) });
       const bulbMesh = new THREE.Mesh(mergeGeometries(bulbGeos), bulbMat);
       const cordMesh = new THREE.Mesh(mergeGeometries(cordGeos), new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 }));
       bulbMesh.name = 'fx:bulbs'; cordMesh.name = 'fx:cords';

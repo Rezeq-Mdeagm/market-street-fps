@@ -4,7 +4,7 @@ A playable first-person shooter inspired by modern Call of Duty, built with **Th
 and **Vite**. Surfaces use photo-scanned CC0 textures and a photographed HDRI sky from Poly Haven. Guns and soldiers are
 free CC-BY 4.0 models from Sketchfab (see [Credits](#credits)). Animation, sound, effects and the rest of the city are
 generated in code. If any asset fails to load, the game falls back to its procedural version.
-Hold a 120 m golden-hour souk street against waves of squad-based AI.
+Hold a 120 m dusk / blue-hour souk street — lanterns, string lights and backlit signs against a blue-purple sky — against waves of squad-based AI.
 
 | | |
 |---|---|
@@ -75,7 +75,7 @@ defines every cross-subsystem API and event. Each subsystem was built by a separ
 | `src/player/` | Rapier kinematic character controller: walk, sprint, crouch, slide, jump, vault/mantle, lean, camera rig with recoil recovery and shake, health and regen, death and respawn |
 | `src/characters/` | Procedural soldiers in 3 uniform variants, procedural locomotion and aiming, per-bone hitboxes (head/neck/torso/pelvis/arm/leg), hit reactions, Rapier ragdolls with joint constraints (capped at 8) |
 | `src/ai/` | Navigation grid built from physics queries, time-sliced A* with path smoothing, cover scoring checked against the threat's line of sight, perception with a reaction delay, 3–4-soldier squads with anchor/flanker roles and spacing, wave director and scoring |
-| `src/fx/` | Seamless PBR textures baked on the GPU (21 materials), golden-hour sun and sky with environment lighting, height fog, a player-following shadow map, half-res AO, bloom, colour grade, SMAA/FXAA, fully synthesized WebAudio (layered gunshots, street and room reverb, 3D enemy fire, whiz/crack, foley, ambience), living atmosphere (golden dust motes, circling swifts, rooftop smoke), adaptive quality with dynamic resolution |
+| `src/fx/` | Seamless PBR textures baked on the GPU (21 materials), dusk sun and blue-hour sky with environment lighting, height fog, a player-following shadow map, half-res AO, bloom, colour grade, SMAA/FXAA, fully synthesized WebAudio (layered gunshots, street and room reverb, 3D enemy fire, whiz/crack, foley, ambience), living atmosphere (lantern motes, circling swifts, rooftop smoke), adaptive quality with dynamic resolution |
 
 ## Testing
 
@@ -122,13 +122,14 @@ Trade-offs made for frame rate:
 
 ## Atmosphere & performance upgrade
 
-- **Living air:** golden dust motes drift through the sun shafts around the camera (GPU-wrapped, one draw call),
+- **Living air:** warm lantern motes drift around the camera (GPU-wrapped, one draw call),
   a kettle of swifts circles a thermal above the rooftops with shader-flapped wings, and slow smoke columns rise
   from rooftops and wrecks. All procedural and deterministic from `?seed=`; counts scale with quality and vanish on low.
 - **Richer grade:** local-contrast clarity in the grade pass, stronger split-tone (cool shadows / warm highlights),
   deeper AO and bloom, subtle chromatic aberration on high/ultra, and sun shafts now run on high as well as ultra.
-- **Warmer light:** hotter golden-hour sun and sky glow, denser cirrus, stronger hemisphere bounce and height haze,
-  and 16x anisotropic filtering on high/ultra so street textures stay sharp at grazing angles.
+- **Blue-hour light:** deep-orange setting sun at ~10°, blue-purple sky/fog, festoon string lights, brass lanterns,
+  backlit signs, lit windows and warm light pools on cobblestone; cool fill keeps enemies readable. 16x anisotropic
+  filtering on high/ultra so street textures stay sharp at grazing angles.
 - **Faster under load:** dynamic resolution scaling (1.0 -> 0.85 -> 0.70) reacts within ~2 s of sustained slow frames
   before any quality preset is dropped, and shadow-map updates are throttled on medium (every 2nd frame) and low
   (every 3rd), the single biggest GPU saving on weaker hardware. `?perf=1` shows the current render scale.
@@ -174,9 +175,9 @@ After round 4, the weapons agent rebuilt the reload so the left hand swaps the m
 
 | Folder | Contents |
 |---|---|
-| `public/textures/` | 14 Poly Haven PBR sets as WebP: colour, OpenGL normal, and AO/roughness/metal packed into one map. 1k, plus 2k for the five largest surfaces on ultra. `manifest.json` records each set's real-world tile size, so tiling matches reality |
-| `public/hdri/` | Kloppenheim 06 (Pure Sky) HDRI, 2k, stored as a lossless RGBE pair of PNGs (`sky_rgb.png` + `sky_e.png`) so any static host can serve it, and decoded to half-float in the browser. Used for the visible sky and for reflection and ambient lighting, rotated so its sun lines up with the shadow-casting sun |
-| `public/models/` | Guns and soldier as meshopt-compressed GLB with 2k WebP textures. Guns are pre-rotated so the muzzle points down −Z, scaled to real length and centred. The soldier faces −Z at 1.80 m. Licences are in `public/models/licenses/` |
+| `public/textures/` | 18 Poly Haven PBR sets as WebP (incl. cobblestone, sand, clay roof tiles, checked awning fabric): colour, OpenGL normal, and AO/roughness/metal packed into one map. 1k, plus 2k for the five largest surfaces on ultra. `manifest.json` records each set's real-world tile size, so tiling matches reality |
+| `public/hdri/` | Qwantani Dusk 1 (Pure Sky) HDRI, 2k `.hdr`, loaded with RGBELoader for the visible sky and reflection/ambient lighting, rotated so its sun lines up with the shadow-casting sun; procedural blue-hour sky (with first stars) is the fallback and the low-tier sky |
+| `public/models/` | Guns and soldier as meshopt-compressed GLB with 2k WebP textures. `public/models/ph/` holds Poly Haven CC0 market props (barrels, wine barrels, wooden crates, brass lanterns, a covered car, pomegranates) as 1k glTF, instanced per map chunk with procedural stand-ins until they load (skipped on low). Guns are pre-rotated so the muzzle points down −Z, scaled to real length and centred. The soldier faces −Z at 1.80 m. Licences are in `public/models/licenses/` |
 
 The raw Sketchfab downloads came to about 600 MB. After the pipeline (`gltf-transform optimize`, then a normalise step) the models total about 11 MB, and textures plus sky about 28 MB.
 
@@ -199,4 +200,4 @@ An optional `public/asset-map.json` maps a file path to another URL, which hosts
 
 All models were changed for this game: they were rescaled, re-oriented and recompressed, and the pistol was cut out of its display set. In game the guns carry fictional names.
 
-**Textures and HDRI**, CC0, from [Poly Haven](https://polyhaven.com). No credit is required, but thanks to Rob Tuytel, Dimitrios Savva, Rico Cilliers, Dario Barresi, Charlotte Baglioni, Jenelle van Heerden, Amal Kumar, Greg Zaal and Jarod Guest.
+**Textures, HDRI and market props**, CC0, from [Poly Haven](https://polyhaven.com). No credit is required, but thanks to Rob Tuytel, Dimitrios Savva, Rico Cilliers, Dario Barresi, Charlotte Baglioni, Jenelle van Heerden, Amal Kumar, Greg Zaal and Jarod Guest.

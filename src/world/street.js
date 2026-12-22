@@ -5,22 +5,26 @@ import {
   plasticChair, stall, car, lampPost, bollard, pottedPlant, trashBags, rubble, litter, pallet, sack, produceCrate,
   at, M, CYL, SPH, ICO, cached, CAR_COLORS, burntTruck, kerbDebris, looseTyre,
 } from './props.js';
-import { cable, satDish, waterTank, atlasPlane } from './buildings.js';
+import { cable, satDish, waterTank, atlasPlane, LITWIN, LITWIN_COOL, hash01 } from './buildings.js';
+import { makeRng } from '../core/rng.js';
 import { ROAD_HALF, KERB_H, SIDEWALK_X, BACK_X, OUTER_X, END_Z, ALLEYS, BUILDINGS, GROUND_H, buildingHeight } from './layout.js';
 
-const ASPH_PATCH = mk('asphalt', { color: 0x6f6d69, variant: 1 });
+const ASPH_PATCH = mk('asphalt', { color: 0x5d5c58, variant: 1 });
 const CRACK = mk('rubber');
-const PAINT_W = mk('plaster_painted', { color: 0xd9d4c4 });
-const PAINT_Y = mk('plaster_painted', { color: 0xc9a63a });
-const GUTTER = mk('concrete', { color: 0x7d776c });
-const KERB_A = mk('concrete', { color: 0xc8c2b4 });
-const KERB_B = mk('plaster_painted', { color: 0x2c2b29 });
-const ALLEY = mk('concrete', { color: 0xa09684 });
-const BACKDIRT = mk('dirt', { color: 0x9a8a70 });
-const OUTER = mk('plaster', { color: 0xbcae94 });
-const BG1 = mk('plaster_painted', { color: 0xc8b898 });
-const BG2 = mk('plaster_painted', { color: 0xb5a184 });
-const DUST = mk('dirt', { color: 0xb3a487 });
+const PAINT_W = mk('plaster_painted', { color: 0xcac4b2 });
+const PAINT_Y = mk('plaster_painted', { color: 0xb89434 });
+const GUTTER = mk('concrete', { color: 0x6e6a62 });
+const KERB_A = mk('concrete', { color: 0xb8b2a2 });
+const KERB_B = mk('plaster_painted', { color: 0x24262c });
+const ALLEY = mk('cobble');
+const BACKDIRT = mk('dirt', { color: 0x8a7a62 });
+const OUTER = mk('plaster', { color: 0xa99e88 });
+const BG1 = mk('plaster_painted', { color: 0xa89a84 });
+const BG2 = mk('plaster_painted', { color: 0x96876e });
+const DUST = mk('sand');
+const ROOFTILE = mk('rooftile');
+const DARKWIN = mk('plaster_painted', { color: 0x10141e });
+const WIN_PLANE = new THREE.PlaneGeometry(1, 1);
 
 export function buildStreet(kit, ctx) {
   const r = kit.rng;
@@ -33,18 +37,18 @@ export function buildStreet(kit, ctx) {
   streetCover(kit, ctx);
   sidewalkLife(kit, ctx);
   alleyLife(kit, ctx);
-  litter(kit, r, -4.3, 4.3, -60, 60, 260, 0);
-  for (const s of [-1, 1]) litter(kit, r, s > 0 ? 4.8 : -7.8, s > 0 ? 7.8 : -4.8, -60, 60, 160, KERB_H);
-  for (const s of [-1, 1]) litter(kit, r, s > 0 ? 20.2 : -23.8, s > 0 ? 23.8 : -20.2, -60, 60, 110, KERB_H);
+  litter(kit, r, -4.3, 4.3, -60, 60, 170, 0);
+  for (const s of [-1, 1]) litter(kit, r, s > 0 ? 4.8 : -7.8, s > 0 ? 7.8 : -4.8, -60, 60, 110, KERB_H);
+  for (const s of [-1, 1]) litter(kit, r, s > 0 ? 20.2 : -23.8, s > 0 ? 23.8 : -20.2, -60, 60, 70, KERB_H);
 }
 
 // ------------------------------------------------------------------------------------------- ground & colliders
 function ground(kit, ctx) {
   const r = kit.rng;
   // huge base plane (beyond bounds, never visible as void)
-  kit.box(0, -0.06, 0, 400, 0.1, 400, mk('dirt', { color: 0x8f8370 }), { shadow: false });
-  // road
-  kit.box(0, -0.025, 0, ROAD_HALF * 2 + 0.6, 0.05, 140, mk('asphalt'), { shadow: false });
+  kit.box(0, -0.06, 0, 400, 0.1, 400, mk('dirt', { color: 0x7d7260 }), { shadow: false });
+  // road: worn cobblestone setts (collider surface stays 'asphalt' for footsteps/ballistics)
+  kit.box(0, -0.025, 0, ROAD_HALF * 2 + 0.6, 0.05, 140, mk('cobble'), { shadow: false });
   kit.collider(0, -0.5, 0, ROAD_HALF, 0.5, 70, { surface: 'asphalt' });
   for (const s of [-1, 1]) {
     // gutter strip, kerb stones (alternating paint, faded), sidewalk
@@ -232,13 +236,16 @@ function skyline(kit, ctx) {
     const k = r() < 0.5 ? BG1 : BG2;
     kit.boxMinMax(x0, 0, z0, x1, h, z1, k, { shadow: false });
     // parapet line + dark window grid on visible faces (cheap)
-    kit.boxMinMax(x0 - 0.1, h, z0 - 0.1, x1 + 0.1, h + 0.6, z1 + 0.1, k, { shadow: false });
+    kit.boxMinMax(x0 - 0.1, h, z0 - 0.1, x1 + 0.1, h + 0.6, z1 + 0.1, ROOFTILE, { shadow: false });
     const faces = [];
     if (Math.abs(x0) > 20 || Math.abs(x1) > 20) faces.push(Face.span('x', Math.abs(x0) < Math.abs(x1) ? x0 : x1, Math.abs(x0) < Math.abs(x1) ? -Math.sign(x1) : -Math.sign(x0), z0, z1));
     if (Math.abs(z0) > 60 || Math.abs(z1) > 60) { const zz = Math.abs(z0) < Math.abs(z1) ? z0 : z1; faces.push(Face.span('z', zz, -Math.sign(zz), x0, x1)); }
     for (const F of faces) for (let v = 4; v < h - 1.5; v += 3.2) for (let u = 1; u < F.len - 1.5; u += 2.6 + r() * 1.2) {
       if (r() < 0.25) continue;
-      kit.fbox(F, u, u + 1.0, v, v + 1.4, -0.01, 0.02, mk('plaster_painted', { color: 0x1a1815 }), { shadow: false });
+      // dusk skyline: ~40% of windows lit warm (rare cool), the rest dark glass planes
+      const hh = hash01(u * 1.3 + x0, v * 2.1, z0 + F.o.x);
+      if (hh < 0.40) kit.ownGeo(WIN_PLANE, hh < 0.06 ? LITWIN_COOL : LITWIN, F.mat([u + 0.5, v + 0.7, 0.02], [0, 0, 0], [1.0, 1.4, 1]));
+      else kit.geo(WIN_PLANE, DARKWIN, F.mat([u + 0.5, v + 0.7, 0.02], [0, 0, 0], [1.0, 1.4, 1]), { shadow: false, uv: 'keep' });
     }
     if (r() < 0.6) waterTankLite(kit, (x0 + x1) / 2 + (r() - 0.5) * 3, h, (z0 + z1) / 2 + (r() - 0.5) * 3);
     if (r() < 0.4) satDish(kit, new THREE.Vector3((x0 + x1) / 2, h, (z0 + z1) / 2), r() * 6, 0.5);
@@ -264,15 +271,15 @@ function skyline(kit, ctx) {
     }
   }
   // minaret + dome far south-west, water tower north-east: strong silhouettes for orientation
-  const mk2 = mk('plaster_painted', { color: 0xd8cbad });
+  const mk2 = mk('plaster_painted', { color: 0xb8b0a0 });
   const mx = -18, mz = -98;
   kit.geo(CYL(1.6, 1.8, 26, 12), mk2, compose([mx, 13, mz]), { shadow: false });
   kit.geo(CYL(2.3, 2.0, 0.8, 12), mk2, compose([mx, 20, mz]), { shadow: false });
   kit.geo(CYL(1.2, 1.4, 6, 12), mk2, compose([mx, 29, mz]), { shadow: false });
   kit.geo(CYL(1.7, 1.5, 0.5, 12), mk2, compose([mx, 26.2, mz]), { shadow: false });
-  kit.geo(new THREE.SphereGeometry(1.25, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mk('metal_painted', { color: 0x3a6a5a }), compose([mx, 32, mz], [0, 0, 0], [1, 1.4, 1]), { shadow: false });
+  kit.geo(new THREE.SphereGeometry(1.25, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mk('metal_painted', { color: 0x2f6a5e }), compose([mx, 32, mz], [0, 0, 0], [1, 1.4, 1]), { shadow: false });
   kit.geo(CYL(0.05, 0.05, 2.5, 5), K.metal, compose([mx, 34.5, mz]), { shadow: false });
-  kit.geo(new THREE.SphereGeometry(9, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mk('metal_painted', { color: 0x4a7a6a }), compose([mx + 14, 14, mz - 6]), { shadow: false });
+  kit.geo(new THREE.SphereGeometry(9, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mk('metal_painted', { color: 0x35685c }), compose([mx + 14, 14, mz - 6]), { shadow: false });
   kit.boxMinMax(mx + 4, 0, mz - 16, mx + 24, 14, mz + 4, mk2, { shadow: false });
   const tx = 22, tz = 92;
   for (const sx of [-2, 2]) for (const sz of [-2, 2]) kit.box(tx + sx, 9, tz + sz, 0.3, 18, 0.3, K.metalDark, { shadow: false });
@@ -303,14 +310,45 @@ function overhead(kit, ctx) {
       for (let i = 1; i < n2; i++) {
         const t = i / n2, p = new THREE.Vector3().lerpVectors(A, Bv, t); p.y -= 0.8 * 4 * t * (1 - t);
         const yaw = Math.atan2(Bv.x - A.x, Bv.z - A.z) + Math.PI / 2;
-        kit.geo(tri, mk('fabric', { color: AWNING[i % AWNING.length] }), compose([p.x, p.y, p.z], [(r() - 0.5) * 0.3, yaw, 0], [1, 1, 1]), { shadow: false, uv: 'keep' });
+        kit.geo(tri, awn(AWNING[i % AWNING.length]), compose([p.x, p.y, p.z], [(r() - 0.5) * 0.3, yaw, 0], [1, 1, 1]), { shadow: false, uv: 'keep' });
       }
+    }
+  }
+  // ---- festoon string lights across the street (the lantern-market signature at dusk).
+  // Own rng stream so street-cover randomness downstream is unchanged. Merged emissive bulbs: 3 draw calls.
+  {
+    const fr = makeRng(20261221);
+    const bulbGeo = cached('festoonBulb', () => new THREE.SphereGeometry(0.07, 6, 4));
+    const poolGeo = cached('lightPool', () => new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2));
+    const mats = [ctx.bulb, ctx.bulb, ctx.lanternMats?.[0] ?? ctx.bulb, ctx.bulb, ctx.lanternMats?.[1] ?? ctx.bulb, ctx.bulb];
+    for (let z = 52; z > -56; z -= 10.5) {
+      const ya = 5.5 + fr() * 0.7, yb = 5.5 + fr() * 0.7, sag = 0.75;
+      const A = new THREE.Vector3(-7.9, ya, z), Bv = new THREE.Vector3(7.9, yb, z + (fr() - 0.5) * 1.6);
+      cable(kit, A, Bv, sag, 0.008, { shadow: false });
+      const n = 13;
+      for (let i = 1; i < n; i++) {
+        const t = i / n, p = new THREE.Vector3().lerpVectors(A, Bv, t);
+        p.y -= sag * 4 * t * (1 - t) + 0.09;
+        kit.ownGeo(bulbGeo, mats[i % mats.length], compose([p.x, p.y, p.z], [0, 0, 0], [1, 1.3, 1]));
+      }
+      if (ctx.poolMat) kit.ownGeo(poolGeo, ctx.poolMat, compose([0, 0.02, z], [0, 0, 0], [2.6, 1, 2.0]));
+    }
+    // warm pools spilling from shopfronts + market stalls
+    if (ctx.poolMat) {
+      for (const sd of [-1, 1]) for (let z = -54; z < 58; z += 12)
+        kit.ownGeo(poolGeo, ctx.poolMat, compose([sd * 6.5, KERB_H + 0.02, z + (sd > 0 ? 3 : 0)], [0, 0, 0], [1.6, 1, 2.4]));
+      for (const [x, z] of [[-3.15, 37.6], [-3.15, 34.6], [3.15, 19.6], [3.15, 16.6], [-1.05, -10.2], [1.05, -10.2], [-3.15, -36], [-3.15, -38.9]])
+        kit.ownGeo(poolGeo, ctx.poolMat, compose([x, 0.021, z], [0, 0, 0], [1.7, 1, 1.7]));
     }
   }
   // lamp posts
   let side = 1;
   for (let z = 50; z > -56; z -= 13) {
     lampPost(kit, side * (ROAD_HALF + 0.55), z, side > 0 ? -Math.PI / 2 : Math.PI / 2, KERB_H, ctx.lampMat);
+    if (ctx.poolMat) { // fake warm pool under the lamp head (no extra real lights)
+      const poolGeo = cached('lightPool', () => new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2));
+      kit.ownGeo(poolGeo, ctx.poolMat, compose([side * (ROAD_HALF - 0.9), 0.022, z], [0, 0, 0], [2.0, 1, 2.0]));
+    }
     side = -side;
   }
 }
@@ -395,10 +433,10 @@ function streetCover(kit, ctx) {
   rubble(kit, r, 6.9, -8.6, 0.8, 1.3, 0.6, { gy: KERB_H });
   for (const [x, z, up] of [[-2.2, 44.5, 0], [1.6, 25.2, 1], [-0.4, 15.6, 0], [3.4, 8.2, 0], [-3.6, 0.6, 1], [0.8, -19.6, 0], [-2.9, -30.6, 0], [3.6, -27.2, 1], [-0.9, -44.0, 0], [4.0, -33.0, 0]]) looseTyre(kit, r, x, z, 0, !!up);
   kerbDebris(kit, r, [
-    { x0: -4.45, x1: -3.6, z0: -58, z1: 58, n: 170, gy: 0 }, { x0: 3.6, x1: 4.45, z0: -58, z1: 58, n: 170, gy: 0 },
-    { x0: -3.5, x1: 3.5, z0: -58, z1: 58, n: 130, gy: 0 },
-    { x0: -7.9, x1: -4.8, z0: -58, z1: 58, n: 90, gy: KERB_H }, { x0: 4.8, x1: 7.9, z0: -58, z1: 58, n: 90, gy: KERB_H },
-    { x0: 20.2, x1: 23.8, z0: -60, z1: 60, n: 70, gy: KERB_H }, { x0: -23.8, x1: -20.2, z0: -60, z1: 60, n: 70, gy: KERB_H },
+    { x0: -4.45, x1: -3.6, z0: -58, z1: 58, n: 120, gy: 0 }, { x0: 3.6, x1: 4.45, z0: -58, z1: 58, n: 120, gy: 0 },
+    { x0: -3.5, x1: 3.5, z0: -58, z1: 58, n: 90, gy: 0 },
+    { x0: -7.9, x1: -4.8, z0: -58, z1: 58, n: 65, gy: KERB_H }, { x0: 4.8, x1: 7.9, z0: -58, z1: 58, n: 65, gy: KERB_H },
+    { x0: 20.2, x1: 23.8, z0: -60, z1: 60, n: 50, gy: KERB_H }, { x0: -23.8, x1: -20.2, z0: -60, z1: 60, n: 50, gy: KERB_H },
   ]);
   car(kit, r, 3.25, -43.2, 0.02, { type: 'hatch', color: CAR_COLORS[2] });
   // enemy-end fortification: container + T-walls hide the spawn

@@ -133,7 +133,7 @@ class BloomPass extends Pass {
     this.needsSwap = false; this.levels = levels;
     this.rts = Array.from({ length: levels }, () => halfRT(1, 1));
     this.down = fsMat(DOWN_FRAG, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uPrefilter: { value: 0 },
-      uThreshold: { value: 1.6 }, uKnee: { value: 0.6 } });
+      uThreshold: { value: 0.85 }, uKnee: { value: 0.45 } });
     this.up = fsMat(UP_FRAG, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uScatter: { value: 0.85 } },
       { blending: THREE.AdditiveBlending, transparent: true });
     this.quad = new FullScreenQuad(this.down);
@@ -319,13 +319,13 @@ class GradePass extends Pass {
     super();
     this.mat = fsMat(GRADE_FRAG, {
       tDiffuse: { value: null }, tAO: { value: null }, tBloom: { value: null }, uAO: { value: 0 }, uBloom: { value: 0 },
-      uExposure: { value: 0.84 }, uClarity: { value: 0.35 }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.022 },
-      uVignette: { value: 0.26 }, uCA: { value: 0.0 }, uSat: { value: 1.03 }, uContrast: { value: 0.15 }, uHurt: { value: 0 }, uFlash: { value: 0 }, uPulse: { value: 0 },
-      // neutral photographic grade (MWII-like): near-neutral split tone with only a hint of warmth in highlights
-      uShadowTint: { value: new THREE.Vector3(0.97, 1.0, 1.045) }, uHighTint: { value: new THREE.Vector3(1.045, 1.0, 0.945) },
-      uToeTint: { value: new THREE.Vector3(0.008, 0.009, 0.011) },
+      uExposure: { value: 0.92 }, uClarity: { value: 0.35 }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uGrain: { value: 0.022 },
+      uVignette: { value: 0.34 }, uCA: { value: 0.0 }, uSat: { value: 1.08 }, uContrast: { value: 0.18 }, uHurt: { value: 0 }, uFlash: { value: 0 }, uPulse: { value: 0 },
+      // blue-hour grade: blue-purple shadows, warm lantern/afterglow highlights, cool toe lift
+      uShadowTint: { value: new THREE.Vector3(0.86, 0.95, 1.20) }, uHighTint: { value: new THREE.Vector3(1.12, 1.0, 0.84) },
+      uToeTint: { value: new THREE.Vector3(0.005, 0.007, 0.016) },
       tAdapt: { value: null }, uAuto: { value: 1 }, uKey: { value: 0.15 }, tShaft: { value: null }, uShaft: { value: 0 },
-      uShaftCol: { value: new THREE.Vector3(1.0, 0.78, 0.55) },
+      uShaftCol: { value: new THREE.Vector3(1.0, 0.55, 0.28) },
     });
     this.quad = new FullScreenQuad(this.mat);
   }
@@ -388,7 +388,7 @@ export class PostFX {
     this.fxaa.enabled = !hi;
     const u = this.grade.mat.uniforms;
     u.uAO.value = ul ? 1.0 : hi ? 0.88 : 0;
-    u.uBloom.value = lo ? 0 : ul ? 0.11 : 0.09;
+    u.uBloom.value = lo ? 0 : ul ? 0.17 : hi ? 0.15 : 0.12;
     u.uCA.value = ul ? 0.005 : hi ? 0.0025 : 0;
     u.uClarity.value = lo ? 0 : ul ? 0.5 : hi ? 0.38 : 0.22;
     u.uGrain.value = lo ? 0.0 : 0.014;
@@ -430,7 +430,7 @@ export class PostFX {
       const on = facing > 0 ? Math.min(1, Math.max(0, (facing - 0.15) / 0.5)) : 0;
       this.shafts.strength = on;
       this.shafts.mat.uniforms.uSun.value.set(this._sunNdc.x * 0.5 + 0.5, this._sunNdc.y * 0.5 + 0.5);
-      u.uShaft.value = on * (this.quality === 'ultra' ? 0.6 : 0.42);
+      u.uShaft.value = on * (this.quality === 'ultra' ? 0.45 : 0.30); // dusk shafts are faint
     } else { this.shafts.strength = 0; u.uShaft.value = 0; }
     u.uTime.value = this._time; u.uHurt.value = this._hurt; u.uPulse.value = Math.min(1, (this._pulse ?? 0) * this._hurt); u.uFlash.value = this._flash;
     // AA pass is the last enabled pass -> renders to screen

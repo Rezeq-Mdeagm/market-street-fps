@@ -5,6 +5,7 @@ import { buildDetail } from './detail.js';
 import { SignAtlas } from './signs.js';
 import { buildBuildings } from './buildings.js';
 import { buildStreet } from './street.js';
+import { registerPhProps, loadPhProps } from './phprops.js';
 import { generateCoverPoints, addInteriorCover, rayBox } from './cover.js';
 import { BUILDINGS, KERB_H, ROAD_HALF } from './layout.js';
 
@@ -20,19 +21,36 @@ export async function buildMap(game) {
   Q.ultra = (game.perf?.quality ?? game.params?.get?.('quality')) === 'ultra';
   const kit = new Kit(game, rng);
   const atlas = new SignAtlas(rng);
-  const bulb = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 4.2, 2.2) }); bulb.name = 'map:bulb';
-  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 1.6) }); lampMat.name = 'map:lamp';
+  // Dusk practicals: HDR emissive colours so bulbs/lanterns/signs bloom against the blue hour.
+  const bulb = new THREE.MeshBasicMaterial({ color: new THREE.Color(11, 6.8, 3.0) }); bulb.name = 'map:bulb';
+  const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(7.5, 4.8, 2.3) }); lampMat.name = 'map:lamp';
+  const lanternMats = [new THREE.Color(6.5, 1.1, 1.6), new THREE.Color(0.7, 4.6, 4.2)] // ruby / teal festoon lanterns
+    .map((c, i) => { const m = new THREE.MeshBasicMaterial({ color: c }); m.name = 'map:lantern-' + i; return m; });
+  // fake warm light pools: radial-gradient alpha so they read as falloff, not discs
+  const poolCanvas = document.createElement('canvas'); poolCanvas.width = poolCanvas.height = 128;
+  const pctx = poolCanvas.getContext('2d');
+  const grad = pctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  // alphaMap reads the GREEN channel: gradient must run white -> black, not alpha
+  grad.addColorStop(0, 'rgb(230,230,230)'); grad.addColorStop(0.55, 'rgb(97,97,97)'); grad.addColorStop(1, 'rgb(0,0,0)');
+  pctx.fillStyle = grad; pctx.fillRect(0, 0, 128, 128);
+  const poolMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.15, 0.58, 0.25), transparent: true, opacity: 0.22,
+    alphaMap: new THREE.CanvasTexture(poolCanvas), blending: THREE.AdditiveBlending, depthWrite: false });
+  poolMat.name = 'map:light-pool';
   let signIdx = 0;
   const ctx = {
-    atlas, bulb, lampMat, interiors: [], stairs: [], facades: [], backFaces: [], upper: null,
+    atlas, bulb, lampMat, lanternMats, poolMat, interiors: [], stairs: [], facades: [], backFaces: [], upper: null,
     nextSign: () => { const order = [0, 2, 3, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15]; return order[signIdx++ % order.length]; },
   };
 
   buildBuildings(kit, ctx);
   buildStreet(kit, ctx);
   if (Q.ultra) buildDetail(kit, ctx); // facade weathering, wet ground, roofline clutter (visual only)
+  // Scanned Poly Haven props: colliders/cover + procedural stand-ins now, real models swap in via preload().
+  const ph = registerPhProps(kit, game, ctx);
 
   const { root, chunkGroups } = kit.build(game.scene);
+  root.add(ph.root);
+  chunkGroups.push(...ph.chunkGroups);
 
   const navBounds = new THREE.Box3(new THREE.Vector3(-24, -0.5, -62), new THREE.Vector3(24, 4.5, 62));
   const bounds = new THREE.Box3(new THREE.Vector3(-24.5, -1, -64), new THREE.Vector3(24.5, 30, 64));
@@ -67,7 +85,7 @@ export async function buildMap(game) {
   }
 
   // ------------------------------------------------------------------ clutter distance culling
-  const CULL = 40;
+  const CULL = 36; // clutter/PH chunk cull; dusk fog covers the pop-in
   let lastZ = 1e9;
   function update() {
     const cz = game.camera.position.z;
@@ -85,6 +103,7 @@ export async function buildMap(game) {
   const world = {
     bounds, navBounds, playerSpawn, enemySpawns, coverPoints, interiors: ctx.interiors, surfaceAt, update,
     stairs: ctx.stairs, upperFloor: ctx.upper, colliderBoxes: kit.boxes, root, stats,
+    phProps: ph, preload: () => loadPhProps(game, ph),
   };
   return world;
 }

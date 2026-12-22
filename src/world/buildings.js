@@ -6,15 +6,28 @@ import {
 } from './props.js';
 import { FACADE, GROUND_H, STOREY_H, BACK_X, buildingHeight, ALLEYS, BUILDINGS } from './layout.js';
 
-const TRIM = mk('concrete', { color: 0xd8cdb5 });
-const TRIM_DARK = mk('concrete', { color: 0xb3a892 });
-const PLINTH = mk('concrete', { color: 0x8b8172 });
-const DARKWIN = mk('plaster_painted', { color: 0x1a1815 });
-const SHOPDARK = mk('plaster_painted', { color: 0x4a4038 });
-const INTERIOR = mk('plaster_painted', { color: 0xd3c8b0 });
-const INTERIOR2 = mk('plaster_painted', { color: 0x9fb3a8 });
-const CEIL = mk('plaster', { color: 0xc4baa6 });
-const ROOF = mk('concrete', { color: 0x8c867b });
+const TRIM = mk('concrete', { color: 0xcac2ae });
+const TRIM_DARK = mk('concrete', { color: 0xa89c86 });
+const PLINTH = mk('concrete', { color: 0x7e7668 });
+const DARKWIN = mk('plaster_painted', { color: 0x10141e });
+const SHOPDARK = mk('plaster_painted', { color: 0x54402e });
+const INTERIOR = mk('plaster_painted', { color: 0xd8c49a });
+const INTERIOR2 = mk('plaster_painted', { color: 0x93a89e });
+const CEIL = mk('plaster', { color: 0xb8ae9c });
+const ROOFTILE = mk('rooftile');
+// Lit windows at dusk (merged own-geometry, 1 draw call each): warm rooms + rare cool TV glow.
+export const LITWIN = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.1, 1.85, 0.82) }); LITWIN.name = 'map:litwin';
+export const LITWIN_COOL = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.75, 1.15, 2.1) }); LITWIN_COOL.name = 'map:litwin-cool';
+const WIN_PLANE = new THREE.PlaneGeometry(1, 1);
+// Deterministic hash (does not consume the map rng stream, so layout randomness is unchanged).
+export const hash01 = (a, b, c) => { const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return x - Math.floor(x); };
+function litPane(kit, F, u0, u1, v0, v1, w, seed) {
+  const h = hash01(u0 * 3.1 + seed, v0 * 1.7, F.o.x + F.o.z);
+  if (h > 0.44) return false;
+  kit.ownGeo(WIN_PLANE, h < 0.07 ? LITWIN_COOL : LITWIN,
+    F.mat([(u0 + u1) / 2, (v0 + v1) / 2, w], [0, 0, 0], [u1 - u0, v1 - v0, 1]));
+  return true;
+}
 const RAWCON = mk('concrete', { color: 0xb5ada0 });
 const SHUTTER = [mk('metal_painted', { color: 0x5b6b5e, variant: 1 }), mk('metal_painted', { color: 0x50657a, variant: 1 }), mk('rust', { variant: 1 }), mk('rust', { variant: 1 }), mk('metal_painted', { color: 0x8a8a84, variant: 1 })];
 const WOODSH = [0x4f7275, 0x6d4a30, 0x41604a, 0x8a7a5c, 0x5d6a7c].map((c) => mk('metal_painted', { color: c }));
@@ -24,7 +37,7 @@ const ACKEY = mk('plastic', { color: 0xd6d3c8 });
 // ------------------------------------------------------------------------------------------- cached geometries
 function corrugated(w, h) {
   return cached(`corr${w.toFixed(2)},${h.toFixed(2)}`, () => {
-    const n = Math.max(2, Math.round(h / 0.045));
+    const n = Math.max(2, Math.round(h / 0.07));
     const g = new THREE.PlaneGeometry(w, h, 1, n); const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const row = Math.round((p.getY(i) + h / 2) / (h / n)); p.setZ(i, (row % 2) * 0.018); }
     g.translate(0, h / 2, 0); g.computeVertexNormals(); return g;
@@ -36,7 +49,7 @@ function leafGeo(wl, hl) {
     const bx = (w, h, d, x, y, z) => { const b = new THREE.BoxGeometry(w, h, d); b.translate(x, y, z); parts.push(b); };
     bx(0.05, hl, 0.04, -wl / 2 + 0.025, hl / 2, 0); bx(0.05, hl, 0.04, wl / 2 - 0.025, hl / 2, 0);
     for (const y of [0.03, hl / 2, hl - 0.03]) bx(wl - 0.1, 0.06, 0.04, 0, y, 0);
-    const n = Math.round((hl - 0.12) / 0.05);
+    const n = Math.round((hl - 0.12) / 0.08);
     const z = new THREE.PlaneGeometry(wl - 0.1, hl - 0.12, 1, n); const p = z.attributes.position;
     for (let i = 0; i < p.count; i++) { const row = Math.round((p.getY(i) + (hl - 0.12) / 2) / ((hl - 0.12) / n)); p.setZ(i, (row % 2) * 0.022 - 0.011); }
     z.translate(0, hl / 2, 0); z.computeVertexNormals(); parts.push(z);
@@ -87,7 +100,8 @@ function acUnit(kit, F, u, v, w = 0) {
 function recessedWindow(kit, F, u0, u1, v0, v1, style, rng, { raw = false, depth = 0.25, frameKey } = {}) {
   const r = rng;
   kit.marks.push({ F, u0, u1, v0, v1, win: true });
-  kit.fbox(F, u0, u1, v0, v1, -depth + 0.005, -depth + 0.01, DARKWIN, { shadow: false });
+  const lit = style !== 'closed' && style !== 'tarp' && litPane(kit, F, u0, u1, v0, v1, -depth + 0.008, 1.3);
+  if (!lit) kit.fbox(F, u0, u1, v0, v1, -depth + 0.005, -depth + 0.01, DARKWIN, { shadow: false });
   if (r() < 0.55) { // curtains
     const ck = r.pick(CURTAIN), cut = r() * 0.5;
     kit.fbox(F, u0, u0 + (u1 - u0) * (0.25 + cut * 0.5), v0, v1, -depth + 0.012, -depth + 0.018, ck, { shadow: false });
@@ -134,7 +148,7 @@ function recessedWindow(kit, F, u0, u1, v0, v1, style, rng, { raw = false, depth
 /** Flat window on a back/side wall (no recess): dark pane, protruding frame & sill, optional bars/AC. */
 function flatWindow(kit, F, u0, u1, v0, v1, rng, raw) {
   kit.marks.push({ F, u0, u1, v0, v1, win: true, flat: true });
-  kit.fbox(F, u0, u1, v0, v1, 0.0, 0.012, DARKWIN, { shadow: false });
+  if (!litPane(kit, F, u0, u1, v0, v1, 0.006, 4.1)) kit.fbox(F, u0, u1, v0, v1, 0.0, 0.012, DARKWIN, { shadow: false });
   if (rng() < 0.4) kit.fbox(F, u0 + 0.05, u1 - 0.05, v0 + 0.05, v0 + (v1 - v0) * (0.4 + rng() * 0.5), 0.012, 0.016, rng.pick(CURTAIN), { shadow: false });
   const fk = raw ? K.metal : TRIM_DARK, t = 0.07;
   kit.fbox(F, u0 - t, u1 + t, v1, v1 + t, 0, 0.06, fk); kit.fbox(F, u0 - t, u1 + t, v0 - t, v0, 0, 0.09, fk);
@@ -159,7 +173,7 @@ function balcony(kit, F, u0, u1, v, rng, depth = 1.0, { col = false } = {}) {
   kit.fbox(F, a, b, v + rh - 0.04, v + rh, depth - 0.06, depth - 0.01, rk);
   kit.fbox(F, a, b, v + 0.08, v + 0.11, depth - 0.05, depth - 0.02, rk, { shadow: false });
   for (const u of [a, b - 0.05]) kit.fbox(F, u, u + 0.05, v + rh - 0.04, v + rh, 0, depth, rk);
-  const n = Math.round((b - a) / 0.12);
+  const n = Math.round((b - a) / 0.17);
   for (let i = 0; i <= n; i++) { const u = a + 0.02 + i * (b - a - 0.04) / n; kit.fbox(F, u - 0.008, u + 0.008, v, v + rh, depth - 0.045, depth - 0.03, rk, { shadow: true }); }
   for (const u of [a + 0.02, b - 0.02]) for (let i = 1; i < Math.round(depth / 0.12); i++) kit.fbox(F, u - 0.008, u + 0.008, v, v + rh, i * 0.12 - 0.008, i * 0.12 + 0.008, rk, { shadow: false });
   if (col) {
@@ -213,7 +227,7 @@ function solarHeater(kit, x, y, z, yaw) {
   for (const lx of [-0.9, 0.9]) { const [px, pz] = at(x, z, yaw, lx, 0); kit.geo(UNIT_BOX, K.metal, compose([px, y + 0.6, pz], [0, yaw, 0], [0.04, 1.2, 1.2])); }
 }
 export function cable(kit, a, b, sag, r = 0.012, opts = {}) {
-  const pts = []; const n = 10;
+  const pts = []; const n = 7;
   for (let i = 0; i <= n; i++) { const t = i / n; pts.push(new THREE.Vector3().lerpVectors(a, b, t).add(new THREE.Vector3(0, -sag * 4 * t * (1 - t), 0))); }
   const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, r, 3, false);
   kit.geo(g, K.black, null, { shadow: opts.shadow ?? true, uv: 'keep' });
@@ -298,11 +312,11 @@ function building(kit, ctx, B) {
     // corner quoins
     for (const u of [0, L - 0.35]) for (let v = GROUND_H + 0.3; v < H - 0.5; v += 0.6) kit.fbox(F, u, u + (Math.round(v / 0.6) % 2 ? 0.35 : 0.25), v, v + 0.5, 0, 0.03, TRIM);
     kit.fbox(F, 0, L, H, H + parapetH, -0.25, 0, wall);
-    kit.fbox(F, -0.03, L + 0.03, H + parapetH, H + parapetH + 0.08, -0.3, 0.04, TRIM);
+    kit.fbox(F, -0.03, L + 0.03, H + parapetH, H + parapetH + 0.08, -0.3, 0.04, ROOFTILE);
   }
   // roof slab & side/back parapets
   const x0 = s * fx, x1 = s * BACK_X;
-  kit.boxMinMax(x0 + s * 0.25, H, B.z0, x1, H + 0.06, B.z1, ROOF, { shadow: false });
+  kit.boxMinMax(x0 + s * 0.25, H, B.z0, x1, H + 0.06, B.z1, ROOFTILE, { shadow: false });
   const ph = B.raw ? 0.45 : parapetH;
   kit.boxMinMax(x1 - s * 0.25, H, B.z0, x1, H + ph, B.z1, wall);
   kit.boxMinMax(x0, H, B.z0, x1, H + ph, B.z0 + 0.25, wall);
@@ -400,7 +414,7 @@ function groundShops(kit, ctx, B, F, wall, L, D, nb, bw) {
     }
     if ((o.type === 'open' || (o.type === 'half' && r() < 0.5)) && r() < 0.8) {
       const d = 1.5 + r() * 0.4, p = F.p(uc, 0, d / 2);
-      const c = r.pick(AWNING), c2 = r() < 0.5 ? 0xe8dfc8 : r.pick(AWNING);
+      const c = r.pick(AWNING), c2 = r() < 0.5 ? AWNING[1] : r.pick(AWNING);
       awning(kit, p.x, p.z, F.yaw, w + 0.3, d, 3.15, 2.55, [c, c2], { stripes: Math.max(3, Math.round(w / 0.5)) });
       // awning arms
       for (const u of [o.u0, o.u1]) kit.fgeo(F, UNIT_BOX, K.black, [u, 2.85, d / 2], [Math.atan2(0.6, d), 0, 0], [0.025, 0.025, d * 1.1], { shadow: false });
@@ -424,7 +438,7 @@ function shopContents(kit, ctx, F, o, VD, r, open) {
       kit.fcol(F, o.u0 + 0.1, o.u1 - 0.1, 0.15, 0.75, 0.1, 0.6, { surface: 'fabric' });
     } else {
       // hanging goods (bags/rugs) on the door frame + stacked buckets
-      for (let k = 0; k < 4; k++) { const u = o.u0 + 0.25 + k * (w - 0.5) / 3; kit.fbox(F, u - 0.15, u + 0.15, 1.9 + r() * 0.2, 2.75, 0.02, 0.05, mk('fabric', { color: r.pick(AWNING) }), { shadow: false }); }
+      for (let k = 0; k < 4; k++) { const u = o.u0 + 0.25 + k * (w - 0.5) / 3; kit.fbox(F, u - 0.15, u + 0.15, 1.9 + r() * 0.2, 2.75, 0.02, 0.05, awn(r.pick(AWNING)), { shadow: false }); }
       const p = F.p(o.u0 + 0.4, 0.15, 0.4); plasticChair(kit, p.x, 0.15, p.z, F.yaw + Math.PI + (r() - 0.5), K.chairW);
     }
     // counter inside
@@ -511,7 +525,7 @@ function cafe(kit, ctx, B, F, wall, L, D) {
   // sign + awning + shutters housing
   kit.fbox(F, 0.8, L - 0.8, 3.18, 3.88, 0, 0.08, K.black);
   kit.ownGeo(atlasPlane(ctx.atlas, 1), ctx.atlas.material, F.mat([L / 2, 3.53, 0.085], [0, 0, 0], [L - 1.7, 0.62, 1]));
-  for (const o of [street[0], street[2]]) { const p = F.p((o.u0 + o.u1) / 2, 0, 0.9); awning(kit, p.x, p.z, F.yaw, o.u1 - o.u0 + 0.4, 1.8, 3.12, 2.6, [0x6d1e1c, 0xe8dcc0], { stripes: 7 }); }
+  for (const o of [street[0], street[2]]) { const p = F.p((o.u0 + o.u1) / 2, 0, 0.9); awning(kit, p.x, p.z, F.yaw, o.u1 - o.u0 + 0.4, 1.8, 3.12, 2.6, [0xc22440, AWNING[1]], { stripes: 7 }); }
   // counter along back wall
   const z0 = B.z0, z1 = B.z1;
   const cd = 8.6;
@@ -590,7 +604,7 @@ function shop(kit, ctx, B, F, wall, L, D) {
   doorLeafOpen(kit, sh.BF, back[0], 1, SHUTTER[0]);
   kit.fbox(F, 0.8, L - 0.8, 3.2, 3.88, 0, 0.08, K.black);
   kit.ownGeo(atlasPlane(ctx.atlas, 5), ctx.atlas.material, F.mat([L / 2, 3.54, 0.085], [0, 0, 0], [L - 1.7, 0.62, 1]));
-  { const p = F.p(L / 2, 0, 0.85); awning(kit, p.x, p.z, F.yaw, L - 1.2, 1.7, 3.14, 2.62, [0x2a6a3c, 0xe8dfc8], { stripes: 16 }); }
+  { const p = F.p(L / 2, 0, 0.85); awning(kit, p.x, p.z, F.yaw, L - 1.2, 1.7, 3.14, 2.62, [0x0f7a72, AWNING[1]], { stripes: 16 }); }
   // street-front goods
   for (let k = 0; k < 3; k++) { const p = F.p(1.6 + k * 1.2, 0.15, 0.5); crate(kit, p.x, 0.15, p.z, 0.6, 0.38, 0.45, F.yaw); produceCrate(kit, r, p.x, 0.53, p.z, F.yaw); }
   for (let k = 0; k < 3; k++) { const p = F.p(9.8 + k * 1.1, 0.15, 0.45); sack(kit, r, p.x, 0.15, p.z, { open: true }); }
@@ -787,7 +801,7 @@ function roofProps(kit, ctx, B, H, x0, x1) {
   if (r() < 0.5) { // stair bulkhead
     const bz = B.z0 + 2 + r() * (L - 6);
     kit.boxMinMax(s * (BACK_X - 3.2), H, bz, s * (BACK_X - 0.3), H + 2.5, bz + 2.6, mk('plaster_painted', { color: FACADE[B.color] }));
-    kit.boxMinMax(s * (BACK_X - 3.3), H + 2.5, bz - 0.1, s * (BACK_X - 0.2), H + 2.62, bz + 2.7, ROOF);
+    kit.boxMinMax(s * (BACK_X - 3.3), H + 2.5, bz - 0.1, s * (BACK_X - 0.2), H + 2.62, bz + 2.7, ROOFTILE);
     kit.boxMinMax(s * (BACK_X - 3.22), H + 0.06, bz + 0.8, s * (BACK_X - 3.18), H + 2.2, bz + 1.8, SHUTTER[3]);
   }
   for (let i = 0; i < 2; i++) { const ax = s * (B.fx + 3 + r() * 6), az = B.z0 + 1 + r() * (L - 2); kit.box(ax, H + 0.3, az, 0.8, 0.55, 0.45, ACKEY); }

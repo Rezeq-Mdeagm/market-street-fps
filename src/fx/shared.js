@@ -8,10 +8,10 @@ export const FX = {
   uFxIntMin: { value: Array.from({ length: MAX_INTERIORS }, () => new THREE.Vector3(1e5, 1e5, 1e5)) },
   uFxIntMax: { value: Array.from({ length: MAX_INTERIORS }, () => new THREE.Vector3(-1e5, -1e5, -1e5)) },
   uFxIntCount: { value: 0 },
-  uFxIndoorAmb: { value: 0.4 },     // indirect light multiplier inside interiors
+  uFxIndoorAmb: { value: 0.34 },    // indirect light multiplier inside interiors (dusk: bulbs carry rooms)
   uFxBulbPos: { value: Array.from({ length: MAX_BULBS }, () => new THREE.Vector3()) }, // VIEW space, updated per frame
   uFxBulbCount: { value: 0 },
-  uFxBulbCol: { value: new THREE.Color(1.0, 0.62, 0.3).multiplyScalar(14) },
-  uFxWindowCol: { value: new THREE.Color(0.40, 0.29, 0.20) },  // irradiance (linear)
+  uFxBulbCol: { value: new THREE.Color(1.0, 0.58, 0.26).multiplyScalar(20) },
+  uFxWindowCol: { value: new THREE.Color(0.14, 0.18, 0.34) },  // blue-hour spill through windows (linear)
   uFxBulbRange: { value: 9.0 },
 };

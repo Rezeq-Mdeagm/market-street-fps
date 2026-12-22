@@ -148,10 +148,10 @@ export class Kit {
    * (except ground-only materials). Turns ~230 material keys into ~70.
    */
   _consolidate(batcher, { chunk = false } = {}) {
-    const CAP = { plaster_painted: 15, plaster: 4, concrete: 7, metal_painted: 8, fabric: 11, plastic: 8, wood: 4, cardboard: 2, dirt: 3, asphalt: 3, tile: 2, metal: 2 };
-    const GROUND = new Set(['asphalt', 'sidewalk', 'tile']);
+    const CAP = { plaster_painted: 10, plaster: 4, concrete: 4, metal_painted: 8, fabric: 4, plastic: 3, wood: 3, cardboard: 2, dirt: 3, asphalt: 2, tile: 2, metal: 2, cobble: 2, sand: 2, rooftile: 2, awning: 6 };
+    const GROUND = new Set(['asphalt', 'sidewalk', 'tile', 'cobble', 'sand']);
     const groups = new Map(); // base -> [{bucket, color, n}]
-    const TINT = new Set(['plaster_painted', 'metal_painted', 'fabric', 'plastic', 'skin', 'cloth_uniform', 'gear']);
+    const TINT = new Set(['plaster_painted', 'metal_painted', 'fabric', 'plastic', 'skin', 'cloth_uniform', 'gear', 'awning']);
     for (const b of batcher.buckets.values()) {
       const [name, json] = b.materialKey.split('|'); const o = json ? JSON.parse(json) : {};
       if (!TINT.has(name)) delete o.color; // only mask materials honour tint (FX contract)
@@ -164,7 +164,7 @@ export class Kit {
     const rgb = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
     const dist = (a, b) => { const x = rgb(a), y = rgb(b); return 0.3 * (x[0] - y[0]) ** 2 + 0.59 * (x[1] - y[1]) ** 2 + 0.11 * (x[2] - y[2]) ** 2; };
     for (const [, g] of groups) {
-      const cap = (CAP[g.name] ?? 2) - (chunk ? Math.floor((CAP[g.name] ?? 2) / 2) : 0);
+      const cap = chunk ? Math.max(2, Math.ceil((CAP[g.name] ?? 2) / 4)) : (CAP[g.name] ?? 2);
       const colors = new Map(); // color -> weight
       for (const it of g.items) colors.set(it.color, (colors.get(it.color) ?? 0) + it.n);
       const list = [...colors.keys()];

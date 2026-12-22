@@ -11,7 +11,7 @@ export const MODEL_CREDITS = [
 ];
 export const MODEL_LICENSE = { name: 'CC BY 4.0', url: 'http://creativecommons.org/licenses/by/4.0/' };
 export const TEXTURE_CREDITS = {
-  text: 'Textures and sky HDRI: Poly Haven (CC0)', url: 'https://polyhaven.com',
+  text: 'Textures, sky HDRI and market props (barrels, crates, lanterns, covered car, pomegranates): Poly Haven (CC0)', url: 'https://polyhaven.com',
   authors: ['Rob Tuytel', 'Dimitrios Savva', 'Rico Cilliers', 'Dario Barresi', 'Charlotte Baglioni', 'Jenelle van Heerden', 'Amal Kumar', 'Greg Zaal', 'Jarod Guest'],
 };
 export const NOTE = 'Weapon names in game are fictional. Models were rescaled, re-oriented and compressed (meshopt/WebP) for real-time use; no endorsement by the authors is implied.';

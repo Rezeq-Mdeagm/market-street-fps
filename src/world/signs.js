@@ -35,7 +35,9 @@ export class SignAtlas {
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.generateMipmaps = true;
     this.texture = tex;
-    this.material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, metalness: 0.05 });
+    // Backlit shop signs at dusk: emissive map makes the atlas glow (and bloom) after dark.
+    this.material = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55, metalness: 0.05,
+      emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.75 });
     this.material.name = 'signs';
     this.count = 16;
   }

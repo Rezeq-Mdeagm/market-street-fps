@@ -1,0 +1,150 @@
+Poly Haven assets — CC0
+=======================
+
+All assets listed below were downloaded from Poly Haven (https://polyhaven.com)
+and are licensed under CC0 (public domain dedication).
+License: https://polyhaven.com/license
+Attribution is not required under CC0; authors are credited here for reference.
+Downloaded 2026-12-21. Texture JPGs were converted to WebP (quality 82);
+model glTF files and their included .bin/texture files are unmodified.
+
+Qwantani Dusk 1 (Pure Sky) [qwantani_dusk_1_puresky] — HDRI, 2k .hdr
+  Authors: Greg Zaal (Photography), Jarod Guest (Processing)
+  Source: https://polyhaven.com/a/qwantani_dusk_1_puresky
+  License: CC0 — https://polyhaven.com/license
+  File: public/hdri/qwantani_dusk_1_puresky_2k.hdr (3858804 bytes)
+  Download: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/qwantani_dusk_1_puresky_2k.hdr
+
+Cobblestone Floor 03 [cobblestone_floor_03] — texture, 1k JPG maps converted to WebP
+  Authors: Rob Tuytel
+  Source: https://polyhaven.com/a/cobblestone_floor_03
+  License: CC0 — https://polyhaven.com/license
+  diff (source map: Diffuse): public/textures/cobble_1k_diff.webp (186342 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_03/cobblestone_floor_03_diff_1k.jpg
+  nor (source map: nor_gl): public/textures/cobble_1k_nor.webp (115796 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_03/cobblestone_floor_03_nor_gl_1k.jpg
+  arm (source map: arm): public/textures/cobble_1k_arm.webp (63784 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_03/cobblestone_floor_03_arm_1k.jpg
+
+Sand 01 [sand_01] — texture, 1k JPG maps converted to WebP
+  Authors: Rob Tuytel
+  Source: https://polyhaven.com/a/sand_01
+  License: CC0 — https://polyhaven.com/license
+  diff (source map: Diffuse): public/textures/sand_1k_diff.webp (151832 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sand_01/sand_01_diff_1k.jpg
+  nor (source map: nor_gl): public/textures/sand_1k_nor.webp (212032 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sand_01/sand_01_nor_gl_1k.jpg
+  arm (source map: arm): public/textures/sand_1k_arm.webp (58670 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sand_01/sand_01_arm_1k.jpg
+
+Roof Tiles 14 [roof_tiles_14] — texture, 1k JPG maps converted to WebP
+  Authors: Rob Tuytel
+  Source: https://polyhaven.com/a/roof_tiles_14
+  License: CC0 — https://polyhaven.com/license
+  diff (source map: Diffuse): public/textures/rooftile_1k_diff.webp (95848 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_tiles_14/roof_tiles_14_diff_1k.jpg
+  nor (source map: nor_gl): public/textures/rooftile_1k_nor.webp (95638 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_tiles_14/roof_tiles_14_nor_gl_1k.jpg
+  arm (source map: arm): public/textures/rooftile_1k_arm.webp (113468 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_tiles_14/roof_tiles_14_arm_1k.jpg
+
+Fabric Pattern 05 [fabric_pattern_05] — texture, 1k JPG maps converted to WebP
+  Authors: Rob Tuytel
+  Source: https://polyhaven.com/a/fabric_pattern_05
+  License: CC0 — https://polyhaven.com/license
+  diff (source map: col_01): public/textures/awning_1k_diff.webp (446706 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fabric_pattern_05/fabric_pattern_05_col_01_1k.jpg
+  nor (source map: nor_gl): public/textures/awning_1k_nor.webp (275042 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fabric_pattern_05/fabric_pattern_05_nor_gl_1k.jpg
+  arm (source map: arm): public/textures/awning_1k_arm.webp (61728 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/fabric_pattern_05/fabric_pattern_05_arm_1k.jpg
+
+Barrel 03 [barrel_03] — model, 1k glTF
+  Authors: Serhii Khromov
+  Source: https://polyhaven.com/a/barrel_03
+  License: CC0 — https://polyhaven.com/license
+  File: public/models/ph/barrel_03/barrel_03_1k.gltf (2638 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/barrel_03/barrel_03_1k.gltf
+  File: public/models/ph/barrel_03/textures/barrel_03_diff_1k.jpg (149997 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/barrel_03/barrel_03_diff_1k.jpg
+  File: public/models/ph/barrel_03/barrel_03.bin (44872 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/barrel_03/barrel_03.bin
+  File: public/models/ph/barrel_03/textures/barrel_03_nor_gl_1k.jpg (126707 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/barrel_03/barrel_03_nor_gl_1k.jpg
+  File: public/models/ph/barrel_03/textures/barrel_03_arm_1k.jpg (249922 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/barrel_03/barrel_03_arm_1k.jpg
+
+Wine Barrel 01 [wine_barrel_01] — model, 1k glTF
+  Authors: James Ray Cock
+  Source: https://polyhaven.com/a/wine_barrel_01
+  License: CC0 — https://polyhaven.com/license
+  File: public/models/ph/wine_barrel_01/wine_barrel_01_1k.gltf (6673 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wine_barrel_01/wine_barrel_01_1k.gltf
+  File: public/models/ph/wine_barrel_01/wine_barrel_01.bin (385912 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wine_barrel_01/wine_barrel_01.bin
+  File: public/models/ph/wine_barrel_01/textures/wine_barrel_01_diff_1k.jpg (195980 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_barrel_01/wine_barrel_01_diff_1k.jpg
+  File: public/models/ph/wine_barrel_01/textures/wine_barrel_01_arm_1k.jpg (172531 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_barrel_01/wine_barrel_01_arm_1k.jpg
+  File: public/models/ph/wine_barrel_01/textures/wine_barrel_01_nor_gl_1k.jpg (163587 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_barrel_01/wine_barrel_01_nor_gl_1k.jpg
+
+Lantern 01 [Lantern_01] — model, 1k glTF
+  Authors: Rajil Jose Macatangay
+  Source: https://polyhaven.com/a/Lantern_01
+  License: CC0 — https://polyhaven.com/license
+  File: public/models/ph/Lantern_01/Lantern_01_1k.gltf (4866 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Lantern_01/Lantern_01_1k.gltf
+  File: public/models/ph/Lantern_01/textures/Lantern_01_brass_arm_1k.jpg (229054 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Lantern_01/Lantern_01_brass_arm_1k.jpg
+  File: public/models/ph/Lantern_01/Lantern_01.bin (864852 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/Lantern_01/Lantern_01.bin
+  File: public/models/ph/Lantern_01/textures/Lantern_01_brass_nor_gl_1k.jpg (180646 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Lantern_01/Lantern_01_brass_nor_gl_1k.jpg
+  File: public/models/ph/Lantern_01/textures/Lantern_01_brass_diff_1k.jpg (140998 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Lantern_01/Lantern_01_brass_diff_1k.jpg
+
+Wooden Crate 01 [wooden_crate_01] — model, 1k glTF
+  Authors: James Ray Cock
+  Source: https://polyhaven.com/a/wooden_crate_01
+  License: CC0 — https://polyhaven.com/license
+  File: public/models/ph/wooden_crate_01/wooden_crate_01_1k.gltf (5612 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_crate_01/wooden_crate_01_1k.gltf
+  File: public/models/ph/wooden_crate_01/textures/wooden_crate_01_diff_1k.jpg (711292 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_crate_01/wooden_crate_01_diff_1k.jpg
+  File: public/models/ph/wooden_crate_01/textures/wooden_crate_01_nor_gl_1k.jpg (594076 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_crate_01/wooden_crate_01_nor_gl_1k.jpg
+  File: public/models/ph/wooden_crate_01/wooden_crate_01.bin (189408 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wooden_crate_01/wooden_crate_01.bin
+  File: public/models/ph/wooden_crate_01/textures/wooden_crate_01_arm_1k.jpg (776699 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_crate_01/wooden_crate_01_arm_1k.jpg
+
+Covered Car [covered_car] — model, 1k glTF
+  Authors: MP
+  Source: https://polyhaven.com/a/covered_car
+  License: CC0 — https://polyhaven.com/license
+  File: public/models/ph/covered_car/covered_car_1k.gltf (9687 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/covered_car/covered_car_1k.gltf
+  File: public/models/ph/covered_car/covered_car.bin (394464 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/covered_car/covered_car.bin
+  File: public/models/ph/covered_car/textures/covered_car_nor_gl_1k.jpg (641340 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/covered_car/covered_car_nor_gl_1k.jpg
+  File: public/models/ph/covered_car/textures/covered_car_arm_1k.jpg (745781 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/covered_car/covered_car_arm_1k.jpg
+  File: public/models/ph/covered_car/textures/covered_car_diff_1k.jpg (558004 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/covered_car/covered_car_diff_1k.jpg
+
+Food Pomegranate 01 [food_pomegranate_01] — model, 1k glTF
+  Authors: Oliver Harries
+  Source: https://polyhaven.com/a/food_pomegranate_01
+  License: CC0 — https://polyhaven.com/license
+  File: public/models/ph/food_pomegranate_01/food_pomegranate_01_1k.gltf (2761 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/food_pomegranate_01/food_pomegranate_01_1k.gltf
+  File: public/models/ph/food_pomegranate_01/textures/food_pomegranate_01_rough_1k.jpg (154956 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/food_pomegranate_01/food_pomegranate_01_rough_1k.jpg
+  File: public/models/ph/food_pomegranate_01/textures/food_pomegranate_01_diff_1k.jpg (164205 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/food_pomegranate_01/food_pomegranate_01_diff_1k.jpg
+  File: public/models/ph/food_pomegranate_01/food_pomegranate_01.bin (195828 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/food_pomegranate_01/food_pomegranate_01.bin
+  File: public/models/ph/food_pomegranate_01/textures/food_pomegranate_01_nor_gl_1k.jpg (93096 bytes)
+    Download: https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/food_pomegranate_01/food_pomegranate_01_nor_gl_1k.jpg

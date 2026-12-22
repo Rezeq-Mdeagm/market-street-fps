@@ -7,7 +7,18 @@ export class Perf {
     this.game = game;
     const p = game.params;
     const q = p?.get?.('quality');
-    this.quality = QUALITIES.includes(q) ? q : (!game.headless && Perf.capable(game.renderer) ? 'ultra' : 'high');
+    // Phones/tablets (touch + small screen) start on low: high/ultra post + shadows can
+    // stall or OOM a mobile GPU before the first frame. Adaptive scaling can climb later.
+    const touchSmall = typeof matchMedia !== 'undefined' &&
+      (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) &&
+      Math.min(innerWidth || 9999, innerHeight || 9999) < 900;
+    this.quality = QUALITIES.includes(q) ? q
+      : touchSmall && !game.headless ? 'low'
+      : (!game.headless && Perf.capable(game.renderer) ? 'ultra' : 'high');
+    // Apply the preset's pixel ratio immediately (previously only setQuality() did,
+    // so the first frames rendered at the renderer's 1.5x default even on low).
+    const dpr0 = typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1;
+    game.renderer?.setPixelRatio?.(Perf.basePixelRatio(this.quality, dpr0));
     // adaptivity only when the user did not force a preset, and never in the harness (software GL)
     this._ultraOk = this.quality === 'ultra';
     this.adaptive = p?.get?.('adaptive') === '1' || (!QUALITIES.includes(q) && !game.headless && p?.get?.('adaptive') !== '0');

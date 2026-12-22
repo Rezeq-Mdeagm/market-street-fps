@@ -6,6 +6,18 @@
   <link rel="icon" href="data:," />
   <title>MARKET STREET — browser FPS</title>
   <meta name="claude:search" content="A playable first-person shooter in the browser, inspired by modern military shooters. You defend a golden-hour market street against waves of squad-based enemy soldiers using a rifle and pistol, with sprinting, sliding, mantling and aiming down sights. Everything, including textures and sound, is generated procedurally with Three.js and Rapier physics." />
+  <!-- Critical inline CSS: menu + loading status paint immediately, before the
+       stylesheet/JS bundle arrive — never a silent black screen on slow phones. -->
+  <style>
+    html,body{margin:0;height:100%;overflow:hidden;background:#14100c;font-family:system-ui,sans-serif;color:#e8e8e8}
+    #overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(60,40,20,.55),rgba(10,8,6,.92))}
+    #overlay .panel{text-align:center;max-width:640px;padding:24px}
+    #overlay h1{font-size:clamp(34px,9vw,64px);letter-spacing:.18em;margin:0;font-weight:800}
+    #overlay .sub{opacity:.75;letter-spacing:.1em;text-transform:uppercase;margin:6px 0 28px}
+    #overlay button{font:700 18px inherit;letter-spacing:.2em;padding:14px 36px;background:#c9a227;color:#111;border:0;cursor:pointer}
+    #overlay button:disabled{opacity:.4;cursor:wait}
+    #loading{opacity:.85;font-size:14px;min-height:1.4em}
+  </style>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>

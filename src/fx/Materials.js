@@ -5,17 +5,18 @@ import { FX, MAX_INTERIORS, MAX_BULBS } from './shared.js';
 
 // Contract: get(name, opts) returns a shared material. Geometry uses WORLD-SCALE UVs (1 UV unit = 1 metre).
 export const MATERIAL_NAMES = ['asphalt', 'concrete', 'sidewalk', 'plaster', 'plaster_painted', 'brick', 'wood', 'wood_dark',
-  'metal', 'metal_painted', 'rust', 'glass', 'fabric', 'tile', 'cardboard', 'plastic', 'dirt', 'rubber', 'skin', 'cloth_uniform', 'gear'];
+  'metal', 'metal_painted', 'rust', 'glass', 'fabric', 'tile', 'cardboard', 'plastic', 'dirt', 'rubber', 'skin', 'cloth_uniform', 'gear',
+  'cobble', 'sand', 'rooftile', 'awning'];
 const SURFACE = { asphalt: 'asphalt', concrete: 'concrete', sidewalk: 'concrete', plaster: 'plaster', plaster_painted: 'plaster',
   brick: 'concrete', wood: 'wood', wood_dark: 'wood', metal: 'metal', metal_painted: 'metal', rust: 'metal', glass: 'glass',
   fabric: 'fabric', tile: 'tile', cardboard: 'cardboard', plastic: 'plastic', dirt: 'dirt', rubber: 'fabric', skin: 'flesh',
-  cloth_uniform: 'fabric', gear: 'fabric' };
-const HERO = new Set(['asphalt', 'plaster', 'plaster_painted', 'brick', 'sidewalk']);
+  cloth_uniform: 'fabric', gear: 'fabric', cobble: 'concrete', sand: 'dirt', rooftile: 'tile', awning: 'fabric' };
+const HERO = new Set(['asphalt', 'plaster', 'plaster_painted', 'brick', 'sidewalk', 'cobble']);
 // Generators whose texture actually changes with opts.variant (others share one bake).
-const VARIANT_GENS = { metal_painted: 2, rust: 2, fabric: 2, tile: 2, cloth_uniform: 3 };
+const VARIANT_GENS = { metal_painted: 2, rust: 2, fabric: 2, tile: 2, cloth_uniform: 3, awning: 2 };
 // Default tint (sRGB hex) for tintable (mask) materials when opts.color is not given.
 const DEFAULT_TINT = { plaster_painted: 0xe6d9bf, metal_painted: 0x58705f, fabric: 0x9a3324, plastic: 0x2f5f8f,
-  skin: 0xc99a7e, cloth_uniform: 0xffffff, gear: 0xffffff };
+  skin: 0xc99a7e, cloth_uniform: 0xffffff, gear: 0xffffff, awning: 0xb01e3c };
 // Per-material shading knobs: normalScale, world grime/variation amount, envMapIntensity
 const KNOBS = {
   asphalt: { n: 1.0, g: 1.0 }, concrete: { n: 1.0, g: 1.0 }, sidewalk: { n: 1.0, g: 1.0 }, plaster: { n: 1.0, g: 1.0 },
@@ -23,6 +24,7 @@ const KNOBS = {
   metal: { n: 1.0, g: .5, e: 1.0 }, metal_painted: { n: 1.0, g: .8 }, rust: { n: 1.0, g: .7 }, fabric: { n: 1.0, g: .5 },
   tile: { n: 1.0, g: .8 }, cardboard: { n: 1.0, g: .4 }, plastic: { n: 1.0, g: .5 }, dirt: { n: 1.0, g: .6 },
   rubber: { n: 1.0, g: .4 }, skin: { n: .6, g: .0 }, cloth_uniform: { n: 1.0, g: .25 }, gear: { n: 1.0, g: .25 },
+  cobble: { n: 1.15, g: .9 }, sand: { n: .8, g: .5 }, rooftile: { n: 1.1, g: .7 }, awning: { n: .9, g: .45 },
 };
 
 const VERT_PARS = /* glsl */`
@@ -83,7 +85,7 @@ const FRAG_MAP = /* glsl */`
   float fxG = clamp(fxGround * (0.65 + 0.5 * fxM2.r) + smoothstep(0.6, 0.85, fxM.b) * 0.3, 0.0, 1.0) * uFxGrime;
   fxAlb = mix(fxAlb, fxAlb * vec3(0.52, 0.47, 0.41), fxG);
   float fxWet = 0.0;
-  if (uFxGround > 0.5) {
+  if (uFxGround > 0.5 && uFxGround < 1.5) {
     // road: large-scale patch breakup, world-space tyre tracks along the lanes, oil drips mid-lane
     vec4 fxR = texture2D(uFxMacro, vFxW.xz * vec2(1.0 / 41.0, 1.0 / 97.0) + 0.21);
     fxAlb *= 0.84 + 0.32 * fxR.r;
@@ -96,6 +98,11 @@ const FRAG_MAP = /* glsl */`
     float oil = smoothstep(0.58, 0.72, texture2D(uFxMacro, vFxW.xz * vec2(0.09, 0.05) + 0.6).a) * oilLane;
     fxAlb *= 1.0 - 0.45 * oil;
     fxWet = oil * 0.4 + trk * 0.12 + (fxR.g - 0.5) * 0.15;
+  } else if (uFxGround > 1.5) {
+    // cobbles: foot-polished, evening-damp sheen patches that catch sky + lantern light
+    vec4 fxC = texture2D(uFxMacro, vFxW.xz * (1.0 / 13.0) + 0.61);
+    fxAlb *= 0.92 + 0.16 * fxC.g;
+    fxWet = smoothstep(0.42, 0.75, fxC.r) * 0.5;
   }
   // wet / oily patches on upward-facing ground: darker albedo, near-mirror roughness -> reflects sky/IBL
   float fxUp = smoothstep(0.75, 0.95, fxNW.y) * step(0.3, uFxGrime) * step(vFxW.y, 0.4);
@@ -215,7 +222,7 @@ export class Materials {
     m.userData.fxUniforms = {
       uFxTint: { value: new THREE.Color().setHex(tintHex) },
       uFxGrime: { value: knob.g },
-      uFxGround: { value: name === 'asphalt' ? 1 : 0 },
+      uFxGround: { value: name === 'asphalt' ? 1 : name === 'cobble' ? 2 : 0 },
     };
     m.onBeforeCompile = (shader) => inject(shader, m);
     m.customProgramCacheKey = () => (m.userData.fxGlass ? 'fx-glass-v1' : 'fx-std-v1');
@@ -242,7 +249,8 @@ export class Materials {
    */
   async loadScanned() {
     const p = this.game.params;
-    if (p?.has?.('noscan')) return;
+    // Low quality (phones): skip ~7.6 MB of scanned textures; procedural bakes already cover every surface.
+    if (p?.has?.('noscan') || this.game.perf?.quality === 'low') return;
     const base = (path) => new URL(path, document.baseURI).href;
     let manifest;
     try { manifest = await (await fetch(base('textures/manifest.json'))).json(); } catch (e) { console.warn('[fx] no scanned textures:', e?.message ?? e); return; }

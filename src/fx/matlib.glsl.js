@@ -528,6 +528,73 @@ export const GENERATORS = {
     s.r = .78 + dirt * .1;
     s.h = .5 + weave * .2 + web * .1 + stitch * .1;
   `},
+  // ---------------------------------------------------------------- COBBLE: worn stone setts in sandy grout (dusk road)
+  cobble: { size: 1.8, res: 1024, depth: 0.02, cavity: 2.2, code: `
+    vec4 b = bond(uv, vec2(7., 8.), .5);
+    float e = edgeDist(b.xy, vec2(.26, .225)) - .012;
+    float face = smoothstep(0., .03, e);
+    float dome = sin(b.xy.x * 3.14159) * sin(b.xy.y * 3.14159);
+    float big = fbm(uv, 3., 4), fine = fbm(uv, 220., 2), mid = fbm(uv + b.z, 40., 3);
+    vec3 stone = mix(vec3(.40, .42, .46), vec3(.56, .52, .46), b.z) * (.82 + .3 * mid) * (.92 + .14 * fine);
+    stone = mix(stone, stone * vec3(.9, .95, 1.08), smoothstep(.5, .85, big) * .5);
+    vec3 grout = vec3(.30, .27, .21) * (.8 + .35 * fbm(uv + .4, 90., 3));
+    float sand = smoothstep(.55, .85, fbm(uv + .7, 5., 4));
+    grout = mix(grout, vec3(.58, .50, .38), sand * .6);
+    vec3 c = mix(grout, stone, face);
+    c = mix(c, vec3(.58, .50, .38), sand * (1. - face) * .5);
+    s.alb = c;
+    s.h = .22 + face * (.45 + .33 * dome) + (fine - .5) * .06;
+    s.r = mix(.96, .52 + (1. - dome) * .25 + (mid - .5) * .12, face);
+    s.ao = mix(.45, 1., face);
+  `},
+  // ---------------------------------------------------------------- SAND: packed sandy earth, wind ripples, grit
+  sand: { size: 2.5, res: 512, depth: 0.012, cavity: 1.6, code: `
+    float big = fbm(uv, 3., 5), mid = fbm(uv + .5, 16., 4), fine = fbm(uv, 300., 2);
+    float warp = fbm(uv + .2, 4., 3);
+    float ripple = sin((uv.y + warp * .12) * 6.283 * 22. + sin(uv.x * 6.283 * 3.) * 1.5) * .5 + .5;
+    vec3 c = mix(vec3(.66, .56, .41), vec3(.80, .70, .52), big);
+    c *= .88 + .2 * mid + .1 * fine + ripple * .05;
+    vec3 v = vor(uv + .3, vec2(90.));
+    float peb = smoothstep(.3, .12, v.x) * step(.62, v.z);
+    c = mix(c, mix(vec3(.5, .46, .4), vec3(.7, .64, .54), v.z), peb * .8);
+    float clump = smoothstep(.6, .85, fbm(uv + .8, 24., 4));
+    c = mix(c, c * .78, clump * .5);
+    s.alb = c;
+    s.h = .45 + (mid - .5) * .3 + ripple * .1 + peb * .3 + clump * .15 + (fine - .5) * .08;
+    s.r = .97 - peb * .08;
+  `},
+  // ---------------------------------------------------------------- ROOFTILE: weathered flat clay shingles
+  rooftile: { size: 2.2, res: 512, depth: 0.016, cavity: 2.0, code: `
+    vec4 b = bond(uv, vec2(12., 14.), 0.);
+    float e = edgeDist(b.xy, vec2(.18, .16)) - .004;
+    float face = smoothstep(0., .008, e);
+    float lip = smoothstep(.22, .0, b.xy.y);
+    float big = fbm(uv, 3., 4), fine = fbm(uv + b.z, 60., 3);
+    vec3 c = mix(vec3(.48, .30, .22), vec3(.62, .42, .30), b.z) * (.85 + .25 * fine);
+    float moss = smoothstep(.5, .85, fbm(uv + .6, 6., 4));
+    c = mix(c, vec3(.36, .40, .28), moss * .45);
+    c = mix(c, c * .55, lip * .7);
+    vec3 gap = vec3(.16, .13, .10);
+    s.alb = mix(gap, c, face);
+    s.h = .3 + face * (.35 + .3 * b.xy.y) - lip * .15 + (fine - .5) * .05;
+    s.r = .82 - lip * .1 + (big - .5) * .1;
+    s.ao = mix(.4, 1., face) * (1. - lip * .35);
+  `},
+  // ---------------------------------------------------------------- AWNING: checked canvas (tintable; variant 1 = woven stripe mask)
+  awning: { size: 0.9, res: 512, depth: 0.0015, cavity: 1.2, code: `
+    vec2 w = uv * 260.;
+    float weave = sin(fract(w.x) * 3.14159) * sin(fract(w.y) * 3.14159);
+    float big = fbm(uv, 3., 4);
+    float check = max(step(.92, fract(uv.x * 3.)), step(.92, fract(uv.y * 3.)));
+    vec3 c = vec3(.88, .86, .79) * (.88 + .16 * big) * (.92 + .08 * weave);
+    c = mix(c, vec3(.30, .42, .50) * (.9 + .15 * weave), check * .85);
+    float stain = smoothstep(.6, .88, fbm(uv + 1.3, 4., 4));
+    c = mix(c, c * vec3(.66, .60, .50), stain * .5);
+    s.alb = c;
+    s.k = uVariant > .5 ? step(.5, fract(uv.x * 4.)) : 1.;
+    s.h = .5 + weave * .18 + (big - .5) * .12;
+    s.r = .92 - weave * .04;
+  `},
   // ---------------------------------------------------------------- MACRO: low-frequency variation for tiling breakup (internal)
   __macro: { size: 64, res: 256, depth: 0.0, cavity: 0., linear: true, code: `
     s.alb = vec3(fbm(uv, 4., 6), fbm(uv + 3.7, 8., 5), fbm(uv + 7.1, 16., 4));

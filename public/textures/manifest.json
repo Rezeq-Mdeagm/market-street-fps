@@ -147,5 +147,45 @@
   "res": [
    "1k"
   ]
+ },
+ "cobble": {
+  "id": "cobblestone_floor_03",
+  "size_m": 1.8,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k"
+  ]
+ },
+ "sand": {
+  "id": "sand_01",
+  "size_m": 2.5,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k"
+  ]
+ },
+ "rooftile": {
+  "id": "roof_tiles_14",
+  "size_m": 2.2,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k"
+  ]
+ },
+ "awning": {
+  "id": "fabric_pattern_05",
+  "size_m": 0.9,
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "res": [
+   "1k"
+  ]
  }
 }

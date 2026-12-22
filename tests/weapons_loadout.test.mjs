@@ -1,5 +1,6 @@
 // Multi-weapon tests: per-weapon fire rate & ammo, shotgun pellets/spread + interruptible shell reload,
-// sniper one-shot torso kill (real enemy), scope overlay, loadout persistence & deferred apply.
+// sniper one-shot torso kill (real enemy), scope overlay, loadout persistence & deferred apply,
+// loadout thumbnail visibility (luminance thresholds for all 7, refreshed on game:assetsReady).
 export default async function ({ open, assert, log }) {
   let page;
   const openRetry = async (q) => { for (let i = 0; i < 4; i++) { try { const p = await open(q); await p.evaluate(() => window.__game.weapons.def); return p; } catch (e) { log('reopen', e.message.slice(0, 60)); await new Promise((r) => setTimeout(r, 4000)); } } };
@@ -112,5 +113,43 @@ export default async function ({ open, assert, log }) {
   log('persisted', persisted);
   assert(persisted === 'lmg,revolver', 'loadout persisted in localStorage');
   await page.evaluate(() => window.__game.weapons.setLoadout('ar', 'pistol', { immediate: true }));
+
+  // ---- 5. loadout thumbnails: guns must pop, not render dark-on-dark (mean lum ~30-37 regression);
+  // every weapon's 640x280 thumb needs mean luminance >= 55 and >15% of pixels brighter than 90.
+  // Also: thumbs re-render on game:assetsReady (real GLBs swap in after the procedural placeholder).
+  const thumbs = await page.evaluate(async () => {
+    const g = window.__game, L = g.hud.loadout;
+    const ids = ['ar', 'smg', 'shotgun', 'sniper', 'lmg', 'pistol', 'revolver'];
+    const measure = async (src) => {
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = src; });
+      const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+      const d = x.getImageData(0, 0, c.width, c.height).data;
+      let sum = 0, bright = 0; const n = c.width * c.height;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+        sum += lum; if (lum > 90) bright++;
+      }
+      return { w: c.width, h: c.height, mean: +(sum / n).toFixed(1), brightFrac: +(bright / n).toFixed(3) };
+    };
+    L.renderThumbs();
+    const out = {};
+    for (const id of ids) out[id] = L.thumbs[id]?.startsWith('data:image/png') ? await measure(L.thumbs[id]) : null;
+    L.thumbs = {}; g.events.emit('game:assetsReady', {}); // must re-render, not stay wiped/placeholder
+    out._refreshed = ids.every((id) => !!L.thumbs[id]);
+    out._cardImgs = [...document.querySelectorAll('.lo-card img')]
+      .filter((i) => i.getAttribute('src')?.startsWith('data:image/png')).length;
+    return out;
+  });
+  log('thumbs', JSON.stringify(thumbs));
+  for (const id of ['ar', 'smg', 'shotgun', 'sniper', 'lmg', 'pistol', 'revolver']) {
+    const t = thumbs[id];
+    assert(t && t.w === 640 && t.h === 280, `${id} thumb is a 640x280 PNG (${JSON.stringify(t)})`);
+    assert(t.mean >= 55, `${id} thumb mean luminance ${t.mean} >= 55`);
+    assert(t.brightFrac > 0.15, `${id} thumb bright-pixel fraction ${t.brightFrac} > 0.15`);
+  }
+  assert(thumbs._refreshed, 'thumbs re-rendered on game:assetsReady');
+  assert(thumbs._cardImgs === 7, `all 7 loadout cards show a thumbnail (${thumbs._cardImgs})`);
   await page.close();
 }
