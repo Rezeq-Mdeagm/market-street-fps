@@ -6,11 +6,28 @@ free CC-BY 4.0 models from Sketchfab (see [Credits](#credits)). Animation, sound
 generated in code. If any asset fails to load, the game falls back to its procedural version.
 Hold a 120 m dusk / blue-hour souk street — lanterns, string lights and backlit signs against a blue-purple sky — against waves of squad-based AI.
 
+![Firefight with three soldiers at dusk](docs/screenshots/combat.jpg)
+
+## Screenshots
+
 | | |
 |---|---|
-| ![Firefight in the street](docs/screenshots/combat.jpg) | ![Kill through the holo sight](docs/screenshots/ads_kill.jpg) |
-| ![Spawn view down the market street (ultra)](docs/screenshots/spawn.jpg) | ![Loadout picker](docs/screenshots/loadout.jpg) |
-| ![Sniper scope](docs/screenshots/sniper.jpg) | ![Soldiers](docs/screenshots/soldiers.jpg) |
+| ![Market stalls under string lights](docs/screenshots/market.jpg) | ![Setting sun at the far end of the street](docs/screenshots/sunset.jpg) |
+| Market stalls under string lights | Setting sun, looking back up the street |
+| ![The street with backlit shop signs](docs/screenshots/street.jpg) | ![Firing the KESTREL AR-9](docs/screenshots/ar_fire.jpg) |
+| Backlit shop signs along the street | Firing the KESTREL AR-9 |
+| ![Kill through the sniper scope](docs/screenshots/sniper.jpg) | ![Loadout picker](docs/screenshots/loadout.jpg) |
+| Kill through the MARROW .338 scope | Loadout picker |
+
+**Weapons**
+
+| VESPER SMG-9 | BRAMBLE 12 |
+|---|---|
+| ![VESPER SMG-9](docs/screenshots/gun_smg.jpg) | ![BRAMBLE 12 shotgun](docs/screenshots/gun_shotgun.jpg) |
+| **MARROW .338 LR** | **BRUTUS LMG-7** |
+| ![MARROW .338 LR](docs/screenshots/gun_sniper.jpg) | ![BRUTUS LMG-7](docs/screenshots/gun_lmg.jpg) |
+| **RAVEN .44 MAG** | |
+| ![RAVEN .44 MAG](docs/screenshots/gun_revolver.jpg) | |
 
 ## Build & run
 
